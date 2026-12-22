@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+dist/
+
+# Local only: this PC's SPT folder, build script and release notes
+spt-path.txt
+build.ps1
+SeasonsRestored Files/
+
+# Local only (SPT 5.0 port): debug symbols, local SPT path, throwaway test folders
+*.pdb
+Spike/
+Probe/
+
+# Winter texture packs are built from each user's own game files: never commit or ship them
+*.swpack
+packs/
+
+__pycache__/
+*.pyc

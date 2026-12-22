@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>SeasonsRestored</RootNamespace>
+        <AssemblyName>SeasonsRestored</AssemblyName>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <OutputType>Library</OutputType>
+        <OutputPath>bin\$(Configuration)\$(ProjectName)\$(AssemblyName)\</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <DebugType>none</DebugType>
+        <!-- Don't put this PC's folder path into the built DLL. -->
+        <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
+
+        <!-- SPT 5.0 has no NuGet packages yet, so the server's own DLLs are referenced.
+             SPT folder comes from spt-path.txt (gitignored), or pass -p:SPTPath=... -->
+        <SPTPath Condition="'$(SPTPath)' == '' And Exists('$(MSBuildThisFileDirectory)spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)spt-path.txt').Trim())</SPTPath>
+        <SPTRuntime>$(SPTPath)\SPT_Runtime</SPTRuntime>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <Reference Include="$(SPTRuntime)\SPTarkov.Common.dll" Private="false" />
+        <Reference Include="$(SPTRuntime)\SPTarkov.DI.dll" Private="false" />
+        <Reference Include="$(SPTRuntime)\SPTarkov.Reflection.dll" Private="false" />
+        <Reference Include="$(SPTRuntime)\SPTarkov.Server.Core.dll" Private="false" />
+        <Reference Include="$(SPTRuntime)\SemanticVersioning.dll" Private="false" />
+        <Reference Include="$(SPTRuntime)\0Harmony.dll" Private="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="config\config.jsonc" CopyToOutputDirectory="PreserveNewest" />
+        <EmbeddedResource Include="config\config.jsonc" LogicalName="config.jsonc" />
+    </ItemGroup>
+
+    <!-- the BepInEx client plugin is its own project; the shader source is built in Unity -->
+    <ItemGroup>
+        <Compile Remove="Client\**;ShaderSource\**;tools\**" />
+        <None Remove="Client\**" />
+        <Content Remove="Client\**" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <Version>1.0.0</Version>
+    </PropertyGroup>
+
+</Project>
