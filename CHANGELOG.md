@@ -58,14 +58,13 @@ Tested in raids:
 - Early spring on Shoreline and Woods, next to SPT 4.1's. Spring on Shoreline and Streets. Late autumn on Customs.
 - Random season: winter, summer and winter again in one game session, each drawn at the end of the raid before, with
   nothing left over from the season before.
-- Icebreaker: its looks left alone.
+- Icebreaker with summer forced: still winter, with its own snow, weather and sounds.
 - Cost on Customs (RTX 5080, 4K with DLSS): snow on objects and falling snow too small to measure, snow piles up to 0.4 ms
   a frame.
 
 Tested without a raid:
 
 - The weather is SPT's own by default: 40,000 generated periods a season, with and without the mod.
-- With summer forced, the server still sends winter and the map's own weather for Icebreaker.
 - A season changed while the server runs: weather, date and season follow.
 
 Not tested in a raid yet:

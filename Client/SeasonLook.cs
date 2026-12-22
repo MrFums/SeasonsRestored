@@ -185,6 +185,12 @@ namespace SeasonsRestored.Client
                             terrain++;
                         }
 
+                        // Unity's own terrain helpers say they have a _MainTex, then log an error when asked for it
+                        if ((material.name ?? "").StartsWith("Hidden/TerrainEngine/", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
                         var n = Plants(material, seen, ref colors);
                         if (n > 0)
                         {
