@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1
+
+- Factory has its winter back, day and night: snow in the yard and under the holes in the roof, and snow falling there all
+  raid whatever the weather, as in SPT 4.1. No other season changes its look there.
+- The season textures this game version no longer has now come with the mod (the download is about 240 MB). Each season's
+  ground is BSG's own now; 1.0.0 made its own version from your game files, which was off, in winter most of all. Distant
+  trees are still recoloured to match BSG's leaves.
+- If a season's texture file is missing, a stand-in is made from your own game files, as in 1.0.0.
+
+Tested in raids: winter on Factory, day and night (day next to SPT 4.1's), and early spring there.
+
 ## 1.0.0
 
 - For the SPT 5.0.0 release, which forces autumn all year: `auto` goes by the date again, so winter comes in winter.

@@ -13,7 +13,7 @@ SeasonsRestored Files/
 Spike/
 Probe/
 
-# Winter texture packs are built from each user's own game files: never commit or ship them
+# Season texture packs: in the release zip only, too big for the repo
 *.swpack
 packs/
 

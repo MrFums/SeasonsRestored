@@ -18,6 +18,7 @@ namespace SeasonsRestored.Client
     {
         internal static PrecipitationController Precipitation;
         internal static float Snowfall;
+        private const float FactorySnowfall = 0.5f;
         internal static float LastFog = -1f, LastRain = -1f, LastCloudiness;
 
         internal static void Apply(Harmony harmony)
@@ -85,8 +86,9 @@ namespace SeasonsRestored.Client
             LastCloudiness = cloudiness;
             if (Raid.SnowOn)
             {
-                // as hard as it would have rained
-                Snowfall = Mathf.Clamp01(rain * Raid.RainVisual * Plugin.RainStrength.Value);
+                // as hard as it would have rained; Factory's own winter always has the same snow falling (seen in SPT 4.1)
+                var fall = Raid.OnFactory ? FactorySnowfall : rain * Raid.RainVisual;
+                Snowfall = Mathf.Clamp01(fall * Plugin.RainStrength.Value);
                 rain = 0f;
                 return;
             }

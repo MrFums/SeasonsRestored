@@ -5,8 +5,8 @@ using System.Text;
 
 namespace SeasonsRestored.Client
 {
-    // A season's texture pack (BepInEx/plugins/SeasonsRestored/packs/winter.swpack, summer.swpack). The mod ships no game
-    // textures: each user builds the pack from their own files with tools/make_season_pack.py.
+    // A season's texture pack (BepInEx/plugins/SeasonsRestored/packs/winter.swpack, summer.swpack). They ship with the
+    // mod's release (built with tools/make_season_pack.py); SeasonMaker makes a stand-in for a missing one.
     //
     // Format, version 2, little-endian (version 1 is the same without kind 3):
     //   header : char[4] "SWPK", u32 version, u32 entryCount, u32 reserved (0)

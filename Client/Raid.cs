@@ -16,6 +16,7 @@ namespace SeasonsRestored.Client
         internal static bool SnowLies; // snow on the ground and objects: winter's cover, or early spring's patches
         internal static float SnowAmount = 0.6f;
         internal static float RainVisual = 1f;
+        internal static bool OnFactory;
 
         private static IntPtr _world;
         private static bool _inRaid, _started, _snowfallOn;
@@ -139,10 +140,11 @@ namespace SeasonsRestored.Client
         }
 
         // The maps that change with the season in the base game. Every other map keeps its own look whatever the season:
-        // Icebreaker (always winter), Factory, the Labs, Labyrinth, Terminal, the tutorial, and maps this mod doesn't know.
+        // Icebreaker (always winter), the infected Factory, the Labs, Labyrinth, Terminal, the tutorial, and maps this mod doesn't know.
         private static readonly HashSet<string> SeasonalMaps = new(StringComparer.OrdinalIgnoreCase)
         {
             "bigmap", "Woods", "Shoreline", "Interchange", "Lighthouse", "RezervBase", "TarkovStreets", "Sandbox", "Sandbox_high",
+            "factory4_day", "factory4_night",
         };
 
         // the map being loaded, or null if it isn't known yet
@@ -212,11 +214,13 @@ namespace SeasonsRestored.Client
 
             seasonal &= Plugin.SeasonLooks.Value && _settings.FromServer;
             OnSeasonalMap = seasonal;
+            // Factory's own season is winter or nothing: no melting snow in early spring, and no other looks (as in SPT 4.1)
+            OnFactory = map != null && map.StartsWith("factory4", StringComparison.OrdinalIgnoreCase);
             SnowOn = seasonal && _settings.SnowEnabled;
-            SnowLies = seasonal && (_settings.SnowEnabled || _settings.SnowPatches);
+            SnowLies = seasonal && (_settings.SnowEnabled || _settings.SnowPatches && !OnFactory);
             // snow can be switched on by itself in advanced.jsonc: then it is winter to look at, whatever the season
             var look = !seasonal ? Look.Game : SnowOn ? Look.Winter : Looks.For(_settings.Season);
-            if (look == Look.Winter && !SnowOn || !_settings.SummerTextures && look is Look.Summer or Look.Spring)
+            if (look == Look.Winter && !SnowOn || OnFactory && !SnowOn || !_settings.SummerTextures && look is Look.Summer or Look.Spring)
             {
                 look = Look.Game;
             }

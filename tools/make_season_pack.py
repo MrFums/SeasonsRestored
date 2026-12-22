@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build SeasonsRestored's season texture packs (winter.swpack, summer.swpack) from game files the user already has.
 
-The mod ships no game textures. This tool reads them from the user's own copies and writes one pack file that the
+The packs ship in the mod's release zip. This tool reads the textures from game installs and writes one pack file that the
 client plugin loads from BepInEx/plugins/SeasonsRestored/packs/<season>.swpack.
 
 The plugin takes most winter and summer tree, bush and plant textures from the SPT 5.0 game's own files, without any

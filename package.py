@@ -7,8 +7,8 @@
   --no-build   zip what is already in bin/Release and Client/bin/Release.
   --spt DIR    the SPT 5.0 folder to build against (default: spt-path.txt).
 
-Only the files named in main() go in: never a texture pack (*.swpack, game content) and never a PDB. Before the zip is
-kept, every file in it is searched for local paths, email addresses and the words in "SeasonsRestored Files/privacy-words.txt"
+Only the files named in main() go in, never a PDB. The five season texture packs come from packs/, which git ignores:
+without them there is no zip, so what ships is what was tested. Before the zip is kept, every file in it is searched for local paths, email addresses and the words in "SeasonsRestored Files/privacy-words.txt"
 (one per line, not case-sensitive; the folder is never committed). A hit, or no such list, and there is no zip.
 """
 import argparse, os, re, subprocess, sys, tempfile, zipfile
@@ -109,11 +109,13 @@ def main():
             CLIENT + "packs/snowcover.bundle": os.path.join(HERE, "ShaderSource", "snowcover.bundle"),
             CLIENT + "LICENSE": os.path.join(HERE, "LICENSE"),
         }
+        for season in ("winter", "summer", "spring", "spring_early", "autumn_late"):
+            files[CLIENT + f"packs/{season}.swpack"] = os.path.join(HERE, "packs", f"{season}.swpack")
         contents, hits = {}, []
         for name, path in files.items():
             if not os.path.isfile(path):
                 fail(f"{os.path.basename(path)} is missing")
-            if name.lower().endswith((".swpack", ".pdb")):
+            if name.lower().endswith(".pdb"):
                 fail(f"{name} mustn't ship")
             with open(path, "rb") as f:
                 contents[name] = f.read()

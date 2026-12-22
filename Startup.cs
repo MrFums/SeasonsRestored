@@ -478,7 +478,7 @@ public class SeasonsRestoredLoad(
             .. s.Temperature is { } temperature ? new FormattableString[] { $"temperature {temperature.Min:0.#}..{temperature.Max:0.#} C" } : [],
         ];
         var weather = changes.Length == 0 ? "SPT's own" : string.Join(", ", changes.Select(FormattableString.Invariant));
-        return $"[SeasonsRestored] 1.0.0 loaded: season {season} ({mode}), weather: {weather}, snow {(RouteData.SnowEnabled(config, season) ? "on" : "off")}.";
+        return $"[SeasonsRestored] {new ModMetadata().Version} loaded: season {season} ({mode}), weather: {weather}, snow {(RouteData.SnowEnabled(config, season) ? "on" : "off")}.";
     }
 }
 

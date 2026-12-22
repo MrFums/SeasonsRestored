@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace SeasonsRestored.Client
 {
     // Makes the season pictures the game never had (snowy ground and slopes, distant trees in winter and summer colours)
-    // from the player's own game files, on the player's own PC, once. The mod ships none of it. The result is an ordinary
+    // from the player's own game files, on the player's own PC: a stand-in for a season pack that is missing. The result is an ordinary
     // pack file (WinterPack) beside the plugin; later starts just read it.
     // Plain code, no Unity: runs on background threads while the game is in its menus.
     internal static partial class SeasonMaker

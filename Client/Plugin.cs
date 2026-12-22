@@ -18,7 +18,7 @@ namespace SeasonsRestored.Client
     {
         public const string Guid = "com.fums.seasonsrestored";
         public const string Name = "Fums-SeasonsRestored";
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         private const string FikaHeadless = "com.fika.headless";
 
         // where the texture packs and the snow shader are: packs/ next to this DLL

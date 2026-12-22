@@ -14,10 +14,11 @@ Seasons Restored the season goes by the date, as on live, or you pick one.
 - The weather itself (how often it rains, fog, temperature) is SPT's own unless you change it.
 
 The sounds, the snowfall and the winter objects on the maps are BSG's own: the game still has them and never turns them
-on. The season looks come from your own game files. No game files ship with the mod.
+on. Most of the season looks are still in your game files too; the rest comes with the mod (see Season textures).
 
-**Maps with seasons**: Customs, Woods, Shoreline, Interchange, Lighthouse, Reserve, Streets and Ground Zero. Every other
-map stays as it is: Icebreaker (always winter), Factory, the Labs, Labyrinth, Terminal, and maps added by mods.
+**Maps with seasons**: Customs, Woods, Shoreline, Interchange, Lighthouse, Reserve, Streets, Ground Zero and Factory.
+Factory only changes in winter: snow in the yard and under the holes in the roof, and snow falling there all raid. Every
+other map stays as it is: Icebreaker (always winter), the Labs, Labyrinth, Terminal, and maps added by mods.
 
 ## Install
 
@@ -47,21 +48,22 @@ By the date, the seasons are: winter 14 December to 9 January, early spring to 2
 
 - **Water doesn't freeze.** BSG's winters leave it open, with no snow on it, so this does too.
 - Wading slows you down and deep water stops you. That is the game's own, in every season.
-- The first start with the mod takes a few seconds more, once, while it makes the textures the game no longer has.
 
 ## Season textures
 
-Most of every season's textures are still in the game's files, and the plugin uses those. The rest (each season's ground,
-snow on slopes, dry winter grass, distant trees) it makes from your own game files the first time the game starts with the mod. That
-takes a few seconds in the background and happens once. The results are in
-`BepInEx/plugins/SeasonsRestored/packs/` as `winter.made.swpack`, `spring.made.swpack` and so on (about 210 MB for all five).
-Delete them to have them made again. They hold game textures, so **don't share them**.
+Most of every season's tree, bush and grass textures are still in the game's files, and the plugin uses those. What this
+game version no longer has comes with the mod, in `BepInEx/plugins/SeasonsRestored/packs/`, one file a season:
 
-A raid started before they are ready shows autumn's ground, and autumn trees in the distance.
+- the ground of winter, spring, early spring and late autumn: BSG's own, from versions of the game that have it;
+- winter's trees, bushes and swamp, and summer's slopes and swamp: BSG's own, from SPT 4.1's game version;
+- distant trees: this game version draws them in a new way and only has autumn's, so they are those, recoloured to match
+  BSG's leaves in that season;
+- winter's slopes, dry grass and the tops of rocks: recoloured too, as BSG never made a picture for them.
 
-If you have a game version with BSG's own winter ground, `tools/make_season_pack.py` in the mod's source can build a pack
-from it. A `winter.swpack` (`summer`, `spring`, `spring_early`, `autumn_late`) in the same folder is
-used in place of the made one.
+If a file is missing, the plugin makes a stand-in from your own game files at the next start (`winter.made.swpack` and so
+on). It is close, but the ground isn't BSG's.
+
+The textures belong to Battlestate Games. The licence of this mod covers its code, not them.
 
 ## Advanced settings
 
