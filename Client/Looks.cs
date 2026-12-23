@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace SeasonsRestored.Client
 {
@@ -18,23 +17,13 @@ namespace SeasonsRestored.Client
     // the grass blades of all of them GrassLook's. One season's textures are in memory at a time.
     internal static class Looks
     {
-        // trees, bushes and small plants
-        private static readonly string[] Plants = { "_MainTex", "_BumpMap", "_DetailTex", "_MainTexArray", "_NormalMapArray" };
-
-        // painted ground and slopes with grass in them (Streets, Ground Zero, Lighthouse, Shoreline's swamp...)
-        private static readonly string[] Ground =
-        {
-            "_MainTex0", "_MainTex1", "_MainTex2", "_BumpMap0", "_BumpMap1", "_BumpMap2", "_BaseAlbedoASmoothness", "_BaseNormalMap",
-        };
-
         private static readonly SeasonLook[] All =
         {
-            // winter also has the tops of rocks
-            new SeasonLook(Look.Winter, "winter", Slots("_TopAlbedoASmoothness", "_TopNormalMap"), GameTextures.Winter),
-            new SeasonLook(Look.Summer, "summer", Slots("_TopNormalMap", "_SpecMap"), GameTextures.Summer),
-            new SeasonLook(Look.Spring, "spring", Slots(), GameTextures.Spring),
-            new SeasonLook(Look.EarlySpring, "spring_early", Slots(), GameTextures.EarlySpring),
-            new SeasonLook(Look.LateAutumn, "autumn_late", Slots(), GameTextures.LateAutumn),
+            new SeasonLook(Look.Winter, "winter"),
+            new SeasonLook(Look.Summer, "summer"),
+            new SeasonLook(Look.Spring, "spring"),
+            new SeasonLook(Look.EarlySpring, "spring_early"),
+            new SeasonLook(Look.LateAutumn, "autumn_late"),
         };
 
         private static SeasonLook _on;
@@ -59,28 +48,10 @@ namespace SeasonsRestored.Client
         // once, as the plugin loads
         internal static void Load()
         {
-            var missing = new List<SeasonLook>();
             foreach (var look in All)
             {
-                if (!look.Load(look.DefaultPath) && !look.LoadMade())
-                {
-                    missing.Add(look);
-                }
+                look.Load(look.DefaultPath);
             }
-
-            if (missing.Count == 0 || !GameTextures.Present)
-            {
-                return;
-            }
-
-            // one after the other, in the background
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                foreach (var look in missing)
-                {
-                    look.Make();
-                }
-            });
         }
 
         internal static void Apply()
@@ -100,6 +71,8 @@ namespace SeasonsRestored.Client
                     look.Apply();
                 }
             }
+
+            SeasonLook.RefreshTrees();
         }
 
         // the raid is over: the game's own look back, the textures kept for the next raid
@@ -107,15 +80,7 @@ namespace SeasonsRestored.Client
         {
             var on = _on;
             _on = null;
-            on?.Restore();
-        }
-
-        private static string[] Slots(params string[] more)
-        {
-            var slots = new List<string>(Plants);
-            slots.AddRange(Ground);
-            slots.AddRange(more);
-            return slots.ToArray();
+            on?.Restore(raidOver: true);
         }
     }
 }

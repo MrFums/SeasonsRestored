@@ -6,7 +6,7 @@ using System.Text;
 namespace SeasonsRestored.Client
 {
     // A season's texture pack (BepInEx/plugins/SeasonsRestored/packs/winter.swpack, summer.swpack). They ship with the
-    // mod's release (built with tools/make_season_pack.py); SeasonMaker makes a stand-in for a missing one.
+    // mod's release (built with tools/make_season_pack.py).
     //
     // Format, version 2, little-endian (version 1 is the same without kind 3):
     //   header : char[4] "SWPK", u32 version, u32 entryCount, u32 reserved (0)
@@ -16,8 +16,7 @@ namespace SeasonsRestored.Client
     //            u8 reserved
     //            u16 nameLength, UTF-8 name
     //                kind 1: terrain material property (_Diffuse, _NormalSAO)
-    //                kind 2: texture name with a season ending (ash01_Atlas_winter); replaces material textures with the
-    //                        same name once the season ending is taken off (ash01_Atlas_autumn, ..._Normal_spring)
+    //                kind 2: texture name as in SeasonTable (swamp_winter)
     //                kind 3: the impostor picture's own name in the game (birch01 Albedo)
     //            i32 slice (kind 1: layer; others: -1), i32 depth (kind 1: layers in the array; others: 1)
     //            u32 width, u32 height, u32 mipCount
@@ -64,7 +63,7 @@ namespace SeasonsRestored.Client
         // terrain property -> its layers (index = slice; null = not in the pack, the game's layer stays)
         internal readonly Dictionary<string, Entry[]> Terrain = new Dictionary<string, Entry[]>();
 
-        // base name (lower case, season ending taken off) -> texture
+        // texture's name (lower case) -> texture
         internal readonly Dictionary<string, Entry> Textures = new Dictionary<string, Entry>();
 
         // impostor picture's name (lower case) -> texture
@@ -149,11 +148,7 @@ namespace SeasonsRestored.Client
                 }
                 else if (e.Kind == KindTexture)
                 {
-                    var key = BaseName(e.Name);
-                    if (key != null)
-                    {
-                        pack.Textures[key] = e;
-                    }
+                    pack.Textures[e.Name.ToLowerInvariant()] = e;
                 }
                 else if (e.Kind == KindImpostor)
                 {
@@ -179,33 +174,6 @@ namespace SeasonsRestored.Client
 
                 done += n;
             }
-        }
-
-        private static readonly string[] Seasons = { "_autumn_late", "_spring_early", "_autumn", "_spring", "_summer", "_winter" };
-
-        // "ash01_Atlas_Normal_Autumn_Late" -> "ash01_atlas_normal"; null when the name has no season ending
-        internal static string BaseName(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return null;
-            }
-
-            var lower = name.ToLowerInvariant();
-            foreach (var s in Seasons)
-            {
-                if (lower.EndsWith(s, StringComparison.Ordinal) && lower.Length > s.Length)
-                {
-                    return lower.Substring(0, lower.Length - s.Length);
-                }
-            }
-
-            return null;
-        }
-
-        internal static bool IsWinter(string name)
-        {
-            return name != null && name.EndsWith("_winter", StringComparison.OrdinalIgnoreCase);
         }
 
         internal static int RawSize(int width, int height, int mips, int format)

@@ -10,7 +10,7 @@ namespace SeasonsRestored.Client
         internal int Season = -1;
         internal bool SnowEnabled;
         internal bool SnowPatches;
-        internal float SnowAmount = 0.6f;
+        internal float SnowAmount = 1f; // 1: the game's own
         internal float RainVisual = 1f;
         internal bool SummerTextures = true;
         internal bool Debug;

@@ -6,7 +6,7 @@ namespace SeasonsRestored.Client
 {
     // The game's own summer and winter tree and plant textures. EFT 1.3.5 only ever loads the autumn ones, but the
     // others are still in EscapeFromTarkov_Data (mostly sharedassets771.assets.resS), in the raw form the GPU takes. The
-    // table (GameTextures.Table.cs) says where; the plugin reads them from the user's own files when a raid needs them.
+    // table (SeasonTable.Data.cs) says where; the plugin reads them from the user's own files when a raid needs them.
     //
     // The places hold for one game version. So a file of another size, or other bytes at the start of a texture, and
     // that texture is left alone (the raid keeps the game's own).
@@ -87,10 +87,10 @@ namespace SeasonsRestored.Client
             return hash;
         }
 
-        private static (string, WinterPack.Entry, ulong) T(string key, string name, string file, long offset, int width, int height,
+        private static (string, WinterPack.Entry, ulong) T(string name, string file, long offset, int width, int height,
             int format, int mips, int depth, int length, ulong check)
         {
-            return (key, new WinterPack.Entry
+            return (name.ToLowerInvariant(), new WinterPack.Entry
             {
                 Kind = WinterPack.KindTexture,
                 Name = name,

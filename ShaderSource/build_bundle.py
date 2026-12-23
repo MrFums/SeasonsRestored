@@ -169,46 +169,20 @@ def shader_pass(name, number, ztest, stencil_equal, blends, names, vertex, fragm
             "m_HasProceduralInstancingVariant": False, "m_UseName": "", "m_Name": "", "m_TextureName": "", "m_Tags": {"tags": []}}
 
 
-def prop(name, description, kind, value):
-    p = {"m_Name": name, "m_Description": description, "m_Attributes": [], "m_Type": kind, "m_Flags": 0,
-         "m_DefTexture": {"m_DefaultName": "", "m_TexDim": 1}}
-    p.update({"m_DefValue[%d]" % i: float(v) for i, v in enumerate(value)})
-    return p
-
-
 def make_shader():
-    vert, normals, cover = compiled("Vert", "vs_5_0"), compiled("FragNormals", "ps_5_0"), compiled("FragCover", "ps_5_0")
-    buffers = [
-        ("$Globals", 80, [("_SWSnowColor", 0, 4), ("_SWSnowParams", 16, 4), ("_SWSnowParams2", 32, 4), ("_MapStart", 48, 3),
-                          ("_ThermalVisionOn", 60, 1), ("_MapScale", 64, 3)], []),
-        ("UnityPerCamera", 144, [("_ZBufferParams", 112, 4)], []),
-        ("UnityPerCameraRare", 352, [], [("unity_CameraToWorld", 288)]),
-        ("UnityPerFrame", 368, [], [("glstate_matrix_projection", 80)]),
-    ]
-    entries = [parameters([]), program(VS50, vert, 0, 0, 0),
-               parameters([]), program(PS50, normals, 1, 0, 0),
-               parameters([(b[0], b[1]) for b in buffers]), program(PS50, cover, 4, 4, 1)]
-    raw = blob(entries)
+    vert, normals = compiled("Vert", "vs_5_0"), compiled("FragNormals", "ps_5_0")
+    raw = blob([parameters([]), program(VS50, vert, 0, 0, 0), parameters([]), program(PS50, normals, 2, 0, 0)])
     packed = lz4.block.compress(raw, mode="high_compression", store_size=False)
 
-    names0, names1 = {}, {}
-    copy_common = common_parameters(names0, [("_CameraGBufferTexture2", -1)], [])
-    cover_common = common_parameters(names1, [("_CameraDepthTexture", -1), ("_SWNormals", -1), ("_WeatherDepthMap", 0), ("_SWWater", -1)], buffers)
-    lay = lambda a, b: blend(5, 10, a, b)                                    # SrcAlpha, OneMinusSrcAlpha; alpha apart
-    passes = [
-        shader_pass("CopyNormals", 9100001, 8, False, [blend()], names0,
-                    one_program(VS50, 0, 1, no_parameters()), one_program(PS50, 2, 3, copy_common)),
-        shader_pass("Cover", 9100002, 4, True, [lay(0, 1), lay(0, 10), lay(0, 1), lay(0, 1)], names1,
-                    one_program(VS50, 0, 1, no_parameters()), one_program(PS50, 4, 5, cover_common)),
-    ]
+    names = {}
+    copy_common = common_parameters(names, [("_CameraGBufferTexture0", -1), ("_CameraGBufferTexture2", -1)], [])
+    passes = [shader_pass("CopyNormals", 9100001, 8, False, [blend()], names,
+                          one_program(VS50, 0, 1, no_parameters()), one_program(PS50, 2, 3, copy_common))]
     guid = struct.unpack("<4I", hashlib.md5(NAME.encode()).digest())
     return {
         "m_Name": "",
         "m_ParsedForm": {
-            "m_PropInfo": {"m_Props": [
-                prop("_SWSnowColor", "Snow", 0, (0.70, 0.72, 0.75, 1)),
-                prop("_SWSnowParams", "Amount, slope from, slope full, roof tolerance", 1, (0.6, 0.45, 0.8, 0.5)),
-                prop("_SWSnowParams2", "Patch scale, evening, emission, depth tolerance", 1, (1, 0.85, 0, 0.0002))]},
+            "m_PropInfo": {"m_Props": []},
             "m_SubShaders": [{"m_Passes": passes, "m_Tags": {"tags": []}, "m_LOD": 0}],
             "m_KeywordNames": STEREO, "m_KeywordFlags": [0] * 4, "m_Name": NAME, "m_CustomEditorName": "", "m_FallbackName": "",
             "m_Dependencies": [], "m_CustomEditorForRenderPipelines": [], "m_DisableNoSubshadersMessage": False},

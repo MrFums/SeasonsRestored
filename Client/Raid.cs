@@ -4,7 +4,6 @@ using Comfort.Common;
 using EFT;
 using EFT.CameraControl;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace SeasonsRestored.Client
 {
@@ -14,14 +13,14 @@ namespace SeasonsRestored.Client
         internal static bool OnSeasonalMap;
         internal static bool SnowOn;
         internal static bool SnowLies; // snow on the ground and objects: winter's cover, or early spring's patches
-        internal static float SnowAmount = 0.6f;
+        internal static float SnowAmount = 1f;
         internal static float RainVisual = 1f;
         internal static bool OnFactory;
 
         private static IntPtr _world;
         private static bool _inRaid, _started, _snowfallOn;
-        private static float _pilesAt = -1f, _nextLog;
-        private static int _pilePasses, _errors;
+        private static float _nextLog;
+        private static int _errors;
 
         internal static void Tick()
         {
@@ -73,7 +72,6 @@ namespace SeasonsRestored.Client
                 {
                     SummerTerrain.OnRaidStart();
                     GrassLook.OnRaidStart();
-                    _pilesAt = SnowOn ? Time.unscaledTime + 15f : -1f; // map parts that came late
                 }
             }
 
@@ -84,11 +82,6 @@ namespace SeasonsRestored.Client
             }
 
             KeepSnowCover();
-            if (SnowOn && _pilesAt >= 0f && Time.unscaledTime >= _pilesAt)
-            {
-                ShowSnowPiles();
-            }
-
             if ((Plugin.Verbose.Value || (_settings != null && _settings.Debug)) && Time.unscaledTime >= _nextLog)
             {
                 _nextLog = Time.unscaledTime + 5f;
@@ -106,11 +99,6 @@ namespace SeasonsRestored.Client
             EnsureSettings();
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Looks.Apply();
-            if (SnowOn)
-            {
-                ShowSnowPiles();
-            }
-
             Plugin.Log.LogInfo($"Season put on in {watch.ElapsedMilliseconds} ms, {(_started ? "as the raid started" : "before the raid started")}.");
         }
 
@@ -140,11 +128,12 @@ namespace SeasonsRestored.Client
         }
 
         // The maps that change with the season in the base game. Every other map keeps its own look whatever the season:
-        // Icebreaker (always winter), the infected Factory, the Labs, Labyrinth, Terminal, the tutorial, and maps this mod doesn't know.
+        // Icebreaker (always winter), the infected Factory, the Labs, Labyrinth, Terminal, and maps this mod doesn't know.
         private static readonly HashSet<string> SeasonalMaps = new(StringComparer.OrdinalIgnoreCase)
         {
             "bigmap", "Woods", "Shoreline", "Interchange", "Lighthouse", "RezervBase", "TarkovStreets", "Sandbox", "Sandbox_high",
             "factory4_day", "factory4_night",
+            "Sandbox_start", // the tutorial: Ground Zero again, with the same season set-up in its scene
         };
 
         // the map being loaded, or null if it isn't known yet
@@ -202,8 +191,7 @@ namespace SeasonsRestored.Client
             }
 
             _settingsAt = Time.unscaledTime;
-            // where early spring still has snow, it is a full cover
-            SnowAmount = _settings.SnowEnabled ? _settings.SnowAmount : Math.Min(1f, _settings.SnowAmount * 1.35f);
+            SnowAmount = _settings.SnowAmount;
             RainVisual = _settings.FromServer ? _settings.RainVisual : 1f;
             var map = Map();
             var seasonal = map != null && SeasonalMaps.Contains(map);
@@ -256,8 +244,6 @@ namespace SeasonsRestored.Client
             OnSeasonalMap = SnowOn = SnowLies = false;
             Looks.Wanted = Look.Game;
             _gameSeason = -1;
-            _pilesAt = -1f;
-            _pilePasses = 0;
             WeatherPatches.Precipitation = null;
             WeatherPatches.Snowfall = 0f;
         }
@@ -317,57 +303,6 @@ namespace SeasonsRestored.Client
                 // gone with the raid
             }
         }
-
-        // The maps keep their winter snow piles (hundreds on each) off, in one SNOW_PILES object (SHOW_PILE on Woods)
-        // straight under a scene's root object. Only looked for there: going through all the map's objects takes long
-        // enough to feel. Once at the start and once more a little later, for map parts that load late.
-        private static void ShowSnowPiles()
-        {
-            _pilePasses++;
-            _pilesAt = -1f;
-            var shown = 0;
-            for (var i = 0; i < SceneManager.sceneCount; i++)
-            {
-                var scene = SceneManager.GetSceneAt(i);
-                if (!scene.isLoaded)
-                {
-                    continue;
-                }
-
-                foreach (var root in scene.GetRootGameObjects())
-                {
-                    if (root == null)
-                    {
-                        continue;
-                    }
-
-                    foreach (var name in PileNames)
-                    {
-                        var piles = root.name == name ? root.transform : root.transform.Find(name);
-                        if (piles == null || piles.gameObject.activeInHierarchy)
-                        {
-                            continue;
-                        }
-
-                        // Lighthouse keeps its piles in a New Year group that is off as a whole: out of it, so only they show
-                        if (piles.parent != null && !root.activeSelf)
-                        {
-                            piles.SetParent(null, true);
-                        }
-
-                        piles.gameObject.SetActive(true);
-                        shown++;
-                    }
-                }
-            }
-
-            if (shown > 0 || _pilePasses == 1)
-            {
-                Plugin.Log.LogInfo($"Snow piles shown: {shown} group(s).");
-            }
-        }
-
-        private static readonly string[] PileNames = { "SNOW_PILES", "SHOW_PILE" };
 
         internal static void Fail(Exception e)
         {

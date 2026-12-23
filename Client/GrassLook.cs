@@ -77,6 +77,15 @@ namespace SeasonsRestored.Client
             { "romashka", (C(0.513f, 0.772f, 0.477f), C(0.824f, 0.79f, 0.466f)) },
         };
 
+        // Streets and Ground Zero have the same two kinds of grass with colours of their own (4.1's GrassInitialization):
+        // one for autumn, late autumn and spring, which the game has saved; none in winter and early spring.
+        private static readonly Color City = C(0.933f, 0.761f, 0.431f);
+        private static readonly Dictionary<string, (Color Healthy, Color Dry)> CitySummer = new Dictionary<string, (Color, Color)>
+        {
+            { "grass_new_1_d", (C(1f, 0.616f, 0.2f), C(1f, 0.941f, 0.078f)) },
+            { "grass_new_2_d", (C(1f, 1f, 1f), C(0.475f, 0.561f, 0.357f)) },
+        };
+
         // The same in late autumn and both springs, but for a few kinds with fresher colours in spring. The last is the wind's.
         private static readonly (Color Healthy, Color Dry, Color Wind) Bare = (C(0.851f, 0.851f, 0.851f), C(0.749f, 0.651f, 0.439f), C(0.651f, 0.651f, 0.651f));
         private static readonly (Color Healthy, Color Dry, Color Wind) Fresh = (C(0.686f, 0.749f, 0.651f), C(0.961f, 1f, 0.729f), C(0.698f, 0.6f, 0.502f));
@@ -270,7 +279,7 @@ namespace SeasonsRestored.Client
             }
 
             var own = original != null ? original.Albedo : prototype._albedo;
-            var key = own != null ? WinterPack.BaseName(own.name) : null;
+            var key = own != null ? BaseName(own.name) : null;
             if (key == null)
             {
                 return false;
@@ -296,10 +305,22 @@ namespace SeasonsRestored.Client
                 Originals[prototype.Pointer] = original;
             }
 
-            var normalKey = original.Normal != null ? WinterPack.BaseName(original.Normal.name) : null;
+            var normalKey = original.Normal != null ? BaseName(original.Normal.name) : null;
             var normal = normalKey != null ? Picture(normalKey, look) : null;
             Color healthy = Color.white, dry = Color.white, wind = Color.white;
-            if (look == Look.Summer)
+            if (CitySummer.TryGetValue(key, out var city) && Same(original.Healthy, City) && Same(original.Dry, City))
+            {
+                wind = original.Wind;
+                if (look == Look.Summer)
+                {
+                    (healthy, dry) = city;
+                }
+                else if (look is Look.Spring or Look.LateAutumn)
+                {
+                    healthy = dry = City;
+                }
+            }
+            else if (look == Look.Summer)
             {
                 wind = original.Wind;
                 if (SummerColors.TryGetValue(key, out var colors))
@@ -308,7 +329,6 @@ namespace SeasonsRestored.Client
                     dry = colors.Dry;
                 }
             }
-
             else if (look != Look.Winter)
             {
                 var fresh = look == Look.EarlySpring ? FreshInEarlySpring.Contains(key) : look == Look.Spring && key == "grass1_1_d";
@@ -328,6 +348,9 @@ namespace SeasonsRestored.Client
             return true;
         }
 
+        private static bool Same(Color a, Color b) =>
+            Math.Abs(a.r - b.r) < 0.01f && Math.Abs(a.g - b.g) < 0.01f && Math.Abs(a.b - b.b) < 0.01f;
+
         private static void PutBack(DetailFoliagePrototype prototype)
         {
             if (prototype == null || !Originals.TryGetValue(prototype.Pointer, out var original) || original.Albedo == null)
@@ -341,6 +364,23 @@ namespace SeasonsRestored.Client
             prototype._dryColor = original.Dry;
             prototype._windWaveTintColor = original.Wind;
             Originals.Remove(prototype.Pointer);
+        }
+
+        private static readonly string[] Endings = { "_autumn_late", "_spring_early", "_autumn", "_spring", "_summer", "_winter" };
+
+        // "grass01_Atlas_Autumn" -> "grass01_atlas"; null when the name has no season ending
+        private static string BaseName(string name)
+        {
+            var lower = (name ?? "").ToLowerInvariant();
+            foreach (var s in Endings)
+            {
+                if (lower.EndsWith(s, StringComparison.Ordinal) && lower.Length > s.Length)
+                {
+                    return lower.Substring(0, lower.Length - s.Length);
+                }
+            }
+
+            return null;
         }
 
         // the season's picture (or normal map) from the game's own bundles, kept between raids; null: there is none

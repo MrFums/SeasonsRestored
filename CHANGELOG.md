@@ -4,12 +4,43 @@
 
 - Factory has its winter back, day and night: snow in the yard and under the holes in the roof, and snow falling there all
   raid whatever the weather, as in SPT 4.1. No other season changes its look there.
-- The season textures this game version no longer has now come with the mod (the download is about 240 MB). Each season's
-  ground is BSG's own now; 1.0.0 made its own version from your game files, which was off, in winter most of all. Distant
-  trees are still recoloured to match BSG's leaves.
-- If a season's texture file is missing, a stand-in is made from your own game files, as in 1.0.0.
+- The tutorial follows the season too. It is Ground Zero, set up for seasons the same way.
+- Trees, plants, rocks and painted ground follow BSG's own season list for this game version, which is in the game's files
+  but never used: 147 materials with their pictures, colours and tints. 1.0.0 went by the names of the textures and by
+  colours of its own. Rocks change in late autumn and early spring now, as BSG has them.
+- The season textures this game version no longer has now come with the mod (the download is about 340 MB). Each season's
+  ground is BSG's own now; 1.0.0 made its own version from your game files, which was off, in winter most of all.
+- The ground is drawn with BSG's own settings for each season: in winter the snow's picture lies about twice as large as
+  with autumn's, which 1.0.0 used all year.
+- Earth slopes and swamps have BSG's own pictures in every season. They stayed autumn in late autumn and both springs.
+- Distant trees use BSG's own pictures for each season too, from SPT 4.1. They are bare or thin in winter and early spring
+  now, and dead bushes stay brown. 1.0.0 only gave autumn's trees another colour.
+- Nothing is painted or recoloured by the mod any more. In winter, dry grass, dry brush, the slopes and the tops of rocks
+  look as BSG left them, with BSG's snow layer on top where it has one.
+- Summer: some pines are brownish again, as the game has them. 1.0.0 took nearly all of that tint out.
+- Winter: bark, pine needles, dandelions and some grasses were 10 to 20 % too dark. They have SPT 4.1's winter colours now.
+  Bark is right in summer too, and birch bark in both springs.
+- Winter and early spring: the snow on the ground, roofs, cars, rocks and roads is BSG's own now. Their snow shader is still in the game
+  but never runs; the mod runs it with the textures and numbers SPT 4.1 has saved for it. 1.0.0 had a version of its own,
+  which also dusted trees, bushes and grass. Those have winter pictures and get no extra layer. `snow.amount` is 1 by
+  default now: as much as BSG's winter.
+- Winter: the deep snow piles are gone, on Woods, Customs, Shoreline, Interchange, Lighthouse and Reserve. 1.0.0 switched
+  them on, but BSG has them off in SPT 4.1's winter and in this game version. They are solid and the bots' paths run on
+  the ground under them (up to 1.8 m deep on Woods), so bots bounced on them or stood buried in them. They also lay over
+  a few containers and hidden stashes.
+- Fixed a crash as a raid ends, on the way back to the menu. The mod had the game refresh its distant trees while the map
+  was being taken down. They get their own pictures back without that now.
+- Winter and early spring: no snow layer on Shoreline's swamps, as BSG has it: in winter they have a frosty picture of their
+  own, with dark open patches. Their surface isn't water to the game, so the
+  mod's mask for water missed it.
+- Winter: the snow no longer turns dark and shiny while it snows. The game's rain wetting ran on top of it; SPT 4.1's winter has
+  it off. In early spring, rain wets the ground but not the snow lying on it, as in SPT 4.1.
+- Streets and Ground Zero: the grass has its own colours in summer, late autumn and both springs, as BSG set it there. It had the
+  other maps' colours.
+- The mod no longer makes textures on your PC. If a season's file is missing, that part stays autumn.
 
-Tested in raids: winter on Factory, day and night (day next to SPT 4.1's), and early spring there.
+Tested in raids: winter on Shoreline and Woods in one session, summer on Streets, winter on Factory by day and night, and early
+spring on Factory. Late autumn, spring and Fika co-op haven't been played on this version yet.
 
 ## 1.0.0
 

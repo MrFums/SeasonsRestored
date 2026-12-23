@@ -13,6 +13,8 @@ namespace SeasonsRestored.Client
     // - PrecipitationController.ControlRain(.., rain, .., cloudiness, ..): the rain falling and on the ground; it calls
     //   ControlSnow(rain) itself, which drives the falling snow (the camera's "Snowfall" SnowFlakes, off unless winter).
     // - PrecipitationController.ApplySurfaceSnow(winter): puddle ripples or snow ripples.
+    // - WettingController.SetWetting(wetting): how wet the ground and everything on it is drawn. Dry in winter, or the
+    //   snow would turn dark and shiny as it snows (SPT 4.1's winter switches its WetRenderer off).
     // With snow on, the rain is taken away and given to the snow instead.
     internal static class WeatherPatches
     {
@@ -28,6 +30,7 @@ namespace SeasonsRestored.Client
             Add(targets, typeof(PrecipitationController), "ControlRain", nameof(RainPrefix));
             Add(targets, typeof(PrecipitationController), "ControlSnow", nameof(SnowPrefix));
             Add(targets, typeof(PrecipitationController), "ApplySurfaceSnow", nameof(SurfaceSnowPrefix));
+            Add(targets, typeof(WettingController), "SetWetting", nameof(WettingPrefix));
 
             var methods = new List<MethodBase>();
             foreach (var target in targets)
@@ -102,6 +105,14 @@ namespace SeasonsRestored.Client
             if (Raid.SnowOn)
             {
                 precipitation = Snowfall;
+            }
+        }
+
+        private static void WettingPrefix(ref float wetting)
+        {
+            if (Raid.SnowOn)
+            {
+                wetting = 0f;
             }
         }
 

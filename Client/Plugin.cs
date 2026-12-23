@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 namespace SeasonsRestored.Client
 {
     // SeasonsRestored's game side. The server mod (SeasonsRestored) decides the season and makes the weather; this plugin
-    // shows it: falling snow and the maps' snow piles in winter in place of rain, and the fog and rain turned up or down.
+    // shows it: falling snow in winter in place of rain, and the fog and rain turned up or down.
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency(FikaHeadless, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BasePlugin

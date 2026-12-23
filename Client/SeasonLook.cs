@@ -11,21 +11,18 @@ namespace SeasonsRestored.Client
     // One season's look on the loaded map: ground, trees, bushes and plants. Looks has one for each season but autumn,
     // which is how the game comes.
     //
-    // Textures come from two places, the pack first:
-    //   - the season's texture pack (WinterPack), built by the user with tools/make_season_pack.py;
-    //   - the game's own files (GameTextures): 1.3.5 still ships nearly all of its other seasons' tree and plant
-    //     textures, it just never uses them.
+    // What a material gets is the game's own list's say (SeasonTable). The pictures come from two places, the game first:
+    //   - its own files (GameTextures): 1.3.5 still ships all of its other seasons' tree and plant textures, it just
+    //     never uses them;
+    //   - the season's pack (WinterPack), for what only 4.1 has: the ground, slopes, swamps and distant trees.
     //
     // Load(path)  once (plugin load is fine): reads the pack's index only.
     // Apply()     once the raid's scene is loaded (may be called again: what is already done is skipped):
     //             - terrain (not summer: SummerTerrain): every material whose _Diffuse is a MicroSplat texture array gets the
-    //               pack's _Diffuse and _NormalSAO arrays (all six terrain maps share one MicroSplat set);
-    //             - trees, bushes, hedges, plants: every material texture whose name, without its season ending, has a
-    //               texture of this season gets that one (ash01_Atlas_autumn -> ash01_Atlas_winter);
-    //             - their colour: 1.3.5's leaf materials multiply an autumn orange in (_Color 1, 0.616, 0), so the
-    //               right texture alone still comes out orange. SeasonColors has what goes there instead;
-    //             - distant trees (RenderStack impostors): pictures baked with autumn leaves; a pack can hold
-    //               recoloured ones, matched by name.
+    //               pack's _Diffuse and _NormalSAO arrays (all six terrain maps share one MicroSplat set) and GroundSettings;
+    //             - trees, bushes, hedges, plants, rocks, slopes, painted ground: every material on the list gets this
+    //               season's pictures, colours and hue shift. What isn't on it stays as it is, as the game's makers left it;
+    //             - distant trees (RenderStack impostors): the pack's pictures, matched by name.
     //             The pixels are uploaded on the first Apply and kept for later raids.
     // Restore()   at the raid's end: puts the game's look back. The game's materials are changed in place, and the
     //             shared ones can outlive the raid, so call it.
@@ -41,17 +38,16 @@ namespace SeasonsRestored.Client
             internal Texture Original;
             internal bool IsColor;
             internal Color Color;
+            internal bool IsHue;    // the hue shift was switched: it was On
+            internal bool On;
         }
 
         private readonly string _label;      // "Winter look", for the log
         private readonly string _season;     // "winter"
-        private readonly string[] _properties;
+        private readonly int _column;        // in SeasonTable
         internal readonly Look Season;
-        private readonly Dictionary<string, WinterPack.Entry> _game;
 
         private WinterPack _pack;
-        private int[] _treeIds;
-        private int _colorId, _hueId, _mainId;
         private readonly Dictionary<string, int> TerrainIds = new Dictionary<string, int>();
 
         // uploaded textures, kept between raids
@@ -60,6 +56,7 @@ namespace SeasonsRestored.Client
         private readonly HashSet<IntPtr> Ours = new HashSet<IntPtr>();
         private readonly HashSet<string> Broken = new HashSet<string>();
         private readonly HashSet<string> Said = new HashSet<string>();
+        private readonly HashSet<int> Done = new HashSet<int>();   // materials that have their row on
 
         // what Apply changed, for Restore
         private readonly List<Change> Changes = new List<Change>();
@@ -69,14 +66,13 @@ namespace SeasonsRestored.Client
         private byte[] _buffer;
         private int _uploaded;
 
-        // season: the ending its textures have in the game's files
-        internal SeasonLook(Look look, string season, string[] properties, Dictionary<string, WinterPack.Entry> game)
+        // season: the name of its pack
+        internal SeasonLook(Look look, string season)
         {
             Season = look;
             _season = season;
             _label = look + " look";
-            _properties = properties;
-            _game = game;
+            _column = SeasonTable.Column(look);
         }
 
         // a pack is loaded
@@ -84,34 +80,6 @@ namespace SeasonsRestored.Client
 
         // Apply can do something: with a pack, or with the game's own files
         internal bool Available => _pack != null || GameTextures.Present;
-
-        // made on this PC from the game's own files (SeasonMaker), for players without a pack of their own
-        private string MadePath => Path.Combine(Plugin.Packs, _season + ".made.swpack");
-        private volatile bool _made;
-
-        // the pack made at an earlier start
-        internal bool LoadMade()
-        {
-            return SeasonMaker.IsCurrent(MadePath) && Load(MadePath);
-        }
-
-        // Makes the pack. In the background: the next Apply takes it.
-        internal void Make()
-        {
-            try
-            {
-                var clock = Stopwatch.StartNew();
-                if (SeasonMaker.Make(Path.Combine(BepInEx.Paths.GameRootPath, "EscapeFromTarkov_Data"), Season, MadePath, default))
-                {
-                    Plugin.Log.LogInfo($"{_label}: made its ground and distant trees from the game's own files in {clock.Elapsed.TotalSeconds:0.0} s (only done once).");
-                    _made = true;
-                }
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogWarning($"{_label}: couldn't make its ground and distant trees, they stay autumn: {e.Message}");
-            }
-        }
 
         internal string DefaultPath => Path.Combine(Plugin.Packs, _season + ".swpack");
 
@@ -124,7 +92,7 @@ namespace SeasonsRestored.Client
                 _pack = null;
                 if (!File.Exists(path))
                 {
-                    Plugin.Log.LogDebug($"{_label}: no pack of the player's own");
+                    Plugin.Log.LogWarning($"{_label}: {Path.GetFileName(path)} is missing from the plugin's packs folder: ground, slopes, swamps and distant trees stay as they are.");
                     return false;
                 }
 
@@ -137,7 +105,7 @@ namespace SeasonsRestored.Client
 
                 _pack = pack;
                 Plugin.Log.LogInfo($"{_label}: pack {Path.GetFileName(path)} read: terrain {(terrain.Count > 0 ? string.Join(", ", terrain) : "none")}; "
-                    + $"{pack.Textures.Count} tree/plant textures, {pack.Impostors.Count} distant trees.");
+                    + $"{pack.Textures.Count} slope and swamp textures, {pack.Impostors.Count} distant trees.");
                 return true;
             }
             catch (Exception e)
@@ -151,25 +119,19 @@ namespace SeasonsRestored.Client
         // Puts the season on the loaded scene's materials.
         internal void Apply()
         {
-            if (_made && _pack == null)
-            {
-                _made = false;
-                Load(MadePath);
-            }
-
             if (!Available)
             {
                 return;
             }
 
             var watch = Stopwatch.StartNew();
-            int terrain = 0, swaps = 0, colors = 0, materials = 0, errors = 0, impostors = 0;
+            int terrain = 0, swaps = 0, materials = 0, errors = 0, impostors = 0;
             _uploaded = 0;
             try
             {
                 Ids();
                 var all = Resources.FindObjectsOfTypeAll<Material>();
-                var seen = new Dictionary<IntPtr, Texture>();
+                var names = new Dictionary<IntPtr, string>();
                 for (var i = 0; i < all.Length; i++)
                 {
                     try
@@ -180,19 +142,19 @@ namespace SeasonsRestored.Client
                             continue;
                         }
 
-                        if (Terrain(material))
-                        {
-                            terrain++;
-                        }
-
-                        // Unity's own terrain helpers say they have a _MainTex, then log an error when asked for it
+                        // Unity's own terrain helpers say they have a texture, then log an error when asked for it
                         if ((material.name ?? "").StartsWith("Hidden/TerrainEngine/", StringComparison.Ordinal))
                         {
                             continue;
                         }
 
-                        var n = Plants(material, seen, ref colors);
-                        if (n > 0)
+                        if (Terrain(material))
+                        {
+                            terrain++;
+                        }
+
+                        var n = Dress(material, names);
+                        if (n >= 0)
                         {
                             swaps += n;
                             materials++;
@@ -208,7 +170,7 @@ namespace SeasonsRestored.Client
                 }
 
                 impostors = Impostors();
-                Plugin.Log.LogInfo($"{_label}: terrain on {terrain} materials, {swaps} tree/plant textures on {materials} materials, {colors} leaf colours, "
+                Plugin.Log.LogInfo($"{_label}: terrain on {terrain} materials, {materials} materials of the season list with {swaps} pictures, "
                     + $"{impostors} distant trees ({_uploaded} textures uploaded, {all.Length} materials checked{(errors > 0 ? $", {errors} skipped" : "")}) "
                     + $"in {watch.ElapsedMilliseconds} ms.");
             }
@@ -229,8 +191,34 @@ namespace SeasonsRestored.Client
             }
         }
 
-        // Puts the game's own textures back. release: also frees the uploaded textures.
-        internal void Restore(bool release = false)
+        // Distant trees that got their own picture back as a raid ended, without the game being told.
+        private static readonly List<ImpostorType> Stale = new List<ImpostorType>();
+
+        // Tells the game about them, once the next raid's map stands; those that got a new picture since know already.
+        internal static void RefreshTrees()
+        {
+            foreach (var type in Stale)
+            {
+                try
+                {
+                    if (type != null)
+                    {
+                        type.Refresh(ImpostorTypeChange.Bake);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"A distant tree wasn't refreshed: {e.Message}");
+                }
+            }
+
+            Stale.Clear();
+        }
+
+        // Puts the game's own textures back. release: also frees the uploaded textures. raidOver: the map is being taken
+        // down. Refreshing a distant tree makes the game go through every tree of the map again, and with the map half gone
+        // that can crash it, so then only the picture is put back.
+        internal void Restore(bool release = false, bool raidOver = false)
         {
             var put = 0;
             for (var i = Changes.Count - 1; i >= 0; i--)
@@ -242,7 +230,20 @@ namespace SeasonsRestored.Client
                     {
                         c.Impostor._albedo = c.Original.TryCast<Texture2D>();
                         c.Impostor._hueVariation = c.Color;
-                        c.Impostor.Refresh(ImpostorTypeChange.Bake);
+                        if (raidOver)
+                        {
+                            Stale.Add(c.Impostor);
+                        }
+                        else
+                        {
+                            c.Impostor.Refresh(ImpostorTypeChange.Bake);
+                        }
+
+                        put++;
+                    }
+                    else if (c.IsHue && c.Material != null)
+                    {
+                        Hue(c.Material, c.On);
                         put++;
                     }
                     else if (c.IsColor && c.Material != null)
@@ -250,7 +251,7 @@ namespace SeasonsRestored.Client
                         c.Material.SetColor(c.Property, c.Color);
                         put++;
                     }
-                    else if (c.Material != null && c.Original != null)
+                    else if (c.Material != null)
                     {
                         c.Material.SetTexture(c.Property, c.Original);
                         put++;
@@ -268,6 +269,7 @@ namespace SeasonsRestored.Client
             }
 
             Changes.Clear();
+            Done.Clear();
             if (!release)
             {
                 return;
@@ -296,14 +298,6 @@ namespace SeasonsRestored.Client
 
         private void Ids()
         {
-            if (_treeIds == null)
-            {
-                _treeIds = Array.ConvertAll(_properties, p => Shader.PropertyToID(p));
-                _colorId = Shader.PropertyToID("_Color");
-                _hueId = Shader.PropertyToID("_HueVariation");
-                _mainId = Shader.PropertyToID("_MainTex");
-            }
-
             if (_pack == null)
             {
                 return;
@@ -369,7 +363,47 @@ namespace SeasonsRestored.Client
                 any = true;
             }
 
+            if (any)
+            {
+                Settings(material);
+            }
+
             return any;
+        }
+
+        // the season's own scale, brightness and contrast of each ground layer
+        private void Settings(Material material)
+        {
+            const string key = "ground settings";
+            var id = Shader.PropertyToID("_PerTexProps");
+            var current = material.HasTexture(id) ? material.GetTexture(id) : null;
+            if (current == null || Ours.Contains(current.Pointer) || Broken.Contains(key))
+            {
+                return;
+            }
+
+            try
+            {
+                if (!Textures.TryGetValue(key, out var ours) || ours == null)
+                {
+                    ours = GroundSettings.Make(current, Season);
+                    if (ours == null)
+                    {
+                        return;
+                    }
+
+                    Textures[key] = ours;
+                    Ours.Add(ours.Pointer);
+                }
+
+                Changes.Add(new Change { Material = material, Property = id, Original = current });
+                material.SetTexture(id, ours);
+            }
+            catch (Exception e)
+            {
+                Broken.Add(key);
+                Once(key, $"{_label}: the ground keeps autumn's settings: {e.Message}");
+            }
         }
 
         // the pack's array for one terrain property; layers the pack lacks are copied from the game's array
@@ -448,99 +482,90 @@ namespace SeasonsRestored.Client
             }
         }
 
-        // tree, bush, hedge, plant material: this season's textures and leaf colour
-        private int Plants(Material material, Dictionary<IntPtr, Texture> seen, ref int colors)
+        // A material on the season list: this season's pictures, colours and hue shift. The number of pictures, or -1:
+        // it isn't on the list, or already done.
+        private int Dress(Material material, Dictionary<IntPtr, string> names)
         {
-            var n = 0;
-            string main = null;
-            foreach (var id in _treeIds)
+            var id = material.GetInstanceID();
+            var row = Done.Contains(id) ? null : SeasonTable.For(material, names);
+            if (row == null)
             {
-                if (!material.HasTexture(id))
+                return -1;
+            }
+
+            Done.Add(id);
+            var n = 0;
+            foreach (var picture in row.Pictures)
+            {
+                var property = SeasonTable.Id(picture.Property);
+                var current = material.GetTexture(property);
+                var wanted = picture.Names[_column];
+                if (string.Equals(current != null ? current.name : "", wanted, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                var current = material.GetTexture(id);
-                if (current == null)
+                Texture season = null;
+                if (wanted.Length > 0)
                 {
-                    continue;
+                    season = TextureFor(wanted, current);
+                    if (season == null)
+                    {
+                        continue;
+                    }
                 }
 
-                var pointer = current.Pointer;
-                if (Ours.Contains(pointer))
-                {
-                    continue;
-                }
-
-                if (!seen.TryGetValue(pointer, out var season))
-                {
-                    season = SeasonFor(current);
-                    seen[pointer] = season;
-                }
-
-                if (season == null)
-                {
-                    continue;
-                }
-
-                if (id == _mainId)
-                {
-                    main = WinterPack.BaseName(current.name);
-                }
-
-                Changes.Add(new Change { Material = material, Property = id, Original = current });
-                material.SetTexture(id, season);
+                Changes.Add(new Change { Material = material, Property = property, Original = current });
+                material.SetTexture(property, season);
                 n++;
             }
 
-            // the colour baked for autumn, only where the picture itself was changed
-            if (main != null && material.HasProperty(_colorId))
+            foreach (var color in row.Colors)
             {
-                var color = material.GetColor(_colorId);
-                if (SeasonColors.Leaves(Season, main, material.name, color, out var wanted))
+                var property = SeasonTable.Id(color.Property);
+                if (material.HasProperty(property))
                 {
-                    Changes.Add(new Change { Material = material, Property = _colorId, IsColor = true, Color = color });
-                    material.SetColor(_colorId, wanted);
-                    colors++;
+                    Changes.Add(new Change { Material = material, Property = property, IsColor = true, Color = material.GetColor(property) });
+                    material.SetColor(property, color.Values[_column]);
                 }
             }
 
-            // and the second autumn colour, mixed in by a different amount on each tree (over half of it on the pines)
-            if (main != null && material.HasProperty(_hueId))
+            if (row.Hue != null)
             {
-                var hue = material.GetColor(_hueId);
-                if (hue.a > MostHue)
+                var on = material.IsKeywordEnabled(SeasonTable.HueKeyword);
+                var wanted = row.Hue[_column] == '1';
+                if (on != wanted)
                 {
-                    Changes.Add(new Change { Material = material, Property = _hueId, IsColor = true, Color = hue });
-                    material.SetColor(_hueId, new Color(hue.r, hue.g, hue.b, MostHue));
+                    Changes.Add(new Change { Material = material, IsHue = true, On = on });
+                    Hue(material, wanted);
                 }
             }
 
             return n;
         }
 
-        // this season's texture for one of the game's, or null (not seasonal, not known, or failed)
-        private Texture SeasonFor(Texture game)
+        private static void Hue(Material material, bool on)
         {
-            var isArray = game.dimension == TextureDimension.Tex2DArray;
-            if (!isArray && game.dimension != TextureDimension.Tex2D)
+            if (on)
+            {
+                material.EnableKeyword(SeasonTable.HueKeyword);
+            }
+            else
+            {
+                material.DisableKeyword(SeasonTable.HueKeyword);
+            }
+        }
+
+        // The picture of this name, from the game's own files or else the pack; null: not there or failed. game: the one it
+        // replaces, for how it is sampled.
+        private Texture TextureFor(string name, Texture game)
+        {
+            if (game == null)
             {
                 return null;
             }
 
-            var name = game.name;
-            if (name == null || name.EndsWith("_" + _season, StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            // the winter pack also has snowy versions of ground and rock textures with no season in their name
-            var key = WinterPack.BaseName(name) ?? (Season == Look.Winter ? name.ToLowerInvariant() : null);
-            if (key == null)
-            {
-                return null;
-            }
-
+            var key = name.ToLowerInvariant();
             if (Textures.TryGetValue(key, out var have) && have != null)
             {
                 return have;
@@ -551,15 +576,14 @@ namespace SeasonsRestored.Client
                 return null;
             }
 
-            WinterPack.Entry entry = null;
-            if (_pack == null || !_pack.Textures.TryGetValue(key, out entry))
+            if ((!GameTextures.All.TryGetValue(key, out var entry) || !GameTextures.Usable(entry))
+                && (_pack == null || !_pack.Textures.TryGetValue(key, out entry)))
             {
-                if (!_game.TryGetValue(key, out entry) || !GameTextures.Usable(entry))
-                {
-                    return null;
-                }
+                Broken.Add(key);
+                return null;
             }
 
+            var isArray = game.dimension == TextureDimension.Tex2DArray;
             if (isArray != entry.Depth > 1)
             {
                 return null;
@@ -580,7 +604,7 @@ namespace SeasonsRestored.Client
             catch (Exception e)
             {
                 Broken.Add(key);
-                Once("upload", $"{_label}: {entry.Name} failed to load, {name} stays: {e.Message}");
+                Once("upload", $"{_label}: {entry.Name} failed to load, {game.name} stays: {e.Message}");
                 return null;
             }
         }
@@ -625,12 +649,11 @@ namespace SeasonsRestored.Client
             }
         }
 
-        // How much of its autumn colour shift a tree keeps: all of it in late autumn, a little in summer. The others have
-        // none, as in 4.1.
-        private float MostHue => Season == Look.LateAutumn ? 1f : Season == Look.Summer ? 0.1f : 0f;
+        // How much of its own colour shift a distant tree keeps: the near trees' rows switch it off in winter and both springs.
+        private float MostHue => Season is Look.LateAutumn or Look.Summer ? 1f : 0f;
 
-        // Trees far away are drawn from pictures of the autumn trees (RenderStack's impostors). The pack's recoloured
-        // pictures go in their place; the game then rebuilds its own copy (what its editor does after a new bake).
+        // Trees far away are drawn from pictures of the autumn trees (RenderStack's impostors). The pack's go
+        // in their place; the game then rebuilds its own copy (what its editor does after a new bake).
         private int Impostors()
         {
             if (_pack == null || _pack.Impostors.Count == 0)
@@ -679,6 +702,13 @@ namespace SeasonsRestored.Client
                     }
 
                     n++;
+                    for (var i = Stale.Count - 1; i >= 0; i--)
+                    {
+                        if (Stale[i].Pointer == type.Pointer)
+                        {
+                            Stale.RemoveAt(i);
+                        }
+                    }
                 }
             }
             catch (Exception e)

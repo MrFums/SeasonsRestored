@@ -1,27 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Comfort.Common;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RenderStackStructure.Core;
 using RenderStackStructure.WaterStructure;
+using RenderStackStructure.WettingStructure;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace SeasonsRestored.Client
 {
-    // Snow on roofs, cars, rocks, roads and props: a pass of our own over the deferred G-buffer, before the lights are
-    // drawn. It whitens what faces the sky and isn't under a roof (the game's own roof map, made for the rain).
+    // Snow on the ground, roofs, cars, rocks, roads and props: the game's own snow, drawn the way SPT 4.1's winter draws it. Its shader
+    // (Hidden/Snowy) still comes with SPT 5.0's game, and the game's render order still has a place for it (injection point
+    // "Snow"), but nothing runs it any more. The numbers below are the ones saved in 4.1's own winter objects and its
+    // RainController; the four textures are the ones those objects use (packs/snowcover.swpack).
     //
-    // The pass goes where the game's render order still has a place for its own snow (injection point "Snow": after the
-    // water, before the rain's wetting and the decals), on the player's camera and the sights' camera. The shader is
-    // ours (ShaderSource/), in snowcover.bundle. Anything missing or going wrong: one line in the log, and no snow cover.
+    // What fed the shader is gone from 5.0 and made here: the copy of the normals with the mask of what takes snow (our own
+    // small shader, snowcover.bundle) and the mask that keeps it off water. Anything missing or going wrong: one line in
+    // the log, and no snow cover.
     //
     // Load once; Enable when the raid has started; Tick every frame of the raid; Disable when it ends.
     internal static class SnowCover
     {
         private const string ShaderName = "Hidden/SeasonsRestored/SnowCover";
-        private const int CopyNormals = 0;
-        private const int Cover = 1;
+        private const string GameShaderName = "Hidden/Snowy";
 
         private sealed class View
         {
@@ -30,20 +33,23 @@ namespace SeasonsRestored.Client
             internal Camera Camera;
             internal InjectionPoint Point;
             internal CommandBuffer Buffer;
-            internal Material Material;
+            internal Material Material; // the game's snow
+            internal Material Copy;
             internal bool Hdr;
             internal int Waters;
         }
 
         private static readonly List<View> Views = new List<View>();
         private static readonly HashSet<IntPtr> Skipped = new HashSet<IntPtr>();
-        private static Shader _shader;
+        private static Shader _shader, _gameShader;
+        private static Mesh _screen;
+        private static readonly List<Texture2D> Pictures = new List<Texture2D>();
         private static readonly List<IntPtr> Live = new List<IntPtr>();
         private static bool _wanted, _failed;
         private static int _failures;
         private static float _amount;
         private static bool _drifts;
-        private static int _normalsId, _waterId, _colorId, _paramsId, _params2Id;
+        private static int _normalsId, _waterId, _wetOffId;
         private static Material _waterMask;
 
         internal static bool Loaded => _shader != null && !_failed;
@@ -94,13 +100,19 @@ namespace SeasonsRestored.Client
                 }
 
                 found.hideFlags = HideFlags.HideAndDontSave;
-                _normalsId = Shader.PropertyToID("_SWNormals");
-                _waterId = Shader.PropertyToID("_SWWater");
-                _colorId = Shader.PropertyToID("_SWSnowColor");
-                _paramsId = Shader.PropertyToID("_SWSnowParams");
-                _params2Id = Shader.PropertyToID("_SWSnowParams2");
+                _gameShader = Shader.Find(GameShaderName);
+                if (_gameShader == null || !_gameShader.isSupported)
+                {
+                    throw new NotSupportedException("the game's own snow shader isn't there");
+                }
+
+                _normalsId = Shader.PropertyToID("_ScreenSpaceNormalAndAlphaMask");
+                _waterId = Shader.PropertyToID("_DisableSnowMask");
+                _wetOffId = Shader.PropertyToID("wetOffMask");
+                LoadPictures(Path.ChangeExtension(path, ".swpack"));
+                _screen = ScreenMesh();
                 _shader = found;
-                Plugin.Log.LogInfo("Snow cover shader loaded.");
+                Plugin.Log.LogInfo("Snow cover: the game's own snow shader and its textures loaded.");
                 return true;
             }
             catch (Exception e)
@@ -121,7 +133,7 @@ namespace SeasonsRestored.Client
             }
         }
 
-        // amount: 0 none, 0.3 patches, 0.6 covered with thin spots, 1 all of it
+        // amount: 1 = as much as the game's own winter (or early spring) has, 0 none
         // drifts: early spring's, with bare ground between them
         internal static void Enable(float amount, bool drifts)
         {
@@ -133,6 +145,7 @@ namespace SeasonsRestored.Client
             _amount = Math.Clamp(amount, 0f, 1f);
             _drifts = drifts;
             _wanted = _amount > 0f;
+            _keepDry = _wanted && _drifts && LeaveDry(true);
             try
             {
                 foreach (var view in Views)
@@ -200,15 +213,40 @@ namespace SeasonsRestored.Client
             }
         }
 
+        // the render contexts the game has now
+        private static void FindLive()
+        {
+            Live.Clear();
+            try
+            {
+                var renderers = RenderStackInstance.Instance?._renderers;
+                var count = renderers?.Count ?? 0;
+                for (var i = 0; i < count; i++)
+                {
+                    var context = renderers[i]?._context;
+                    if (context != null)
+                    {
+                        Live.Add(context.Pointer);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // the render stack is gone
+            }
+        }
+
         internal static void Disable()
         {
             _wanted = false;
             Skipped.Clear();
+            FindLive();
             foreach (var view in Views)
             {
                 try
                 {
-                    Drop(view, true);
+                    // at the raid's end the game may have dropped the camera's context already
+                    Drop(view, Live.Contains(view.Pointer));
                 }
                 catch (Exception)
                 {
@@ -217,6 +255,39 @@ namespace SeasonsRestored.Client
             }
 
             Views.Clear();
+            if (_keepDry)
+            {
+                _keepDry = false;
+                LeaveDry(false);
+            }
+        }
+
+        private static bool _keepDry;
+
+        // Early spring has rain and snow at once: the game's wetting then leaves out what the snow's shader marked, as in SPT
+        // 4.1's (StateSpringEarly), so wet ground stays dark and the snow on it doesn't. Winter has no wetting at all.
+        private static bool LeaveDry(bool on)
+        {
+            try
+            {
+                var wetting = RenderStackInstance.GetFeature<IWetting>();
+                if (wetting == null)
+                {
+                    return false;
+                }
+
+                wetting.WetOffMaskUsed = on;
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (on)
+                {
+                    Plugin.Log.LogWarning($"Early spring's snow may look wet in the rain: {e.Message}");
+                }
+
+                return false;
+            }
         }
 
         private static readonly Predicate<IntPtr> Gone = pointer => !Live.Contains(pointer);
@@ -225,6 +296,8 @@ namespace SeasonsRestored.Client
         internal static void EndRaid()
         {
             Disable();
+            Swamps.Clear();
+            _swampsSought = false;
             if (_failures < 3)
             {
                 _failed = false;
@@ -279,7 +352,8 @@ namespace SeasonsRestored.Client
                 Camera = camera,
                 Point = point,
                 Hdr = camera.allowHDR,
-                Material = new Material(_shader) { hideFlags = HideFlags.HideAndDontSave },
+                Material = new Material(_gameShader) { hideFlags = HideFlags.HideAndDontSave },
+                Copy = new Material(_shader) { hideFlags = HideFlags.HideAndDontSave },
                 Buffer = new CommandBuffer(),
             };
             view.Buffer.name = "SeasonsRestored snow cover";
@@ -312,15 +386,108 @@ namespace SeasonsRestored.Client
             return null;
         }
 
+        // SnowWetRenderer's saved values in 4.1's levels (the same in every one looked at), and what its RainController sets on
+        // top: StateWinter (amount 1) or StateSpringEarly (0.74, 3.6 times as strong, spread by SeasonsSettings' factor).
         private static void Set(View view)
         {
-            // as bright as the snow in the winter ground textures, so roofs and ground match
-            view.Material.SetVector(_colorId, Four(0.70f, 0.72f, 0.75f, 1f));
-            // amount; snow from about 63 degrees of slope, full below 37; half a metre of play against the roof map
-            view.Material.SetVector(_paramsId, Four(_drifts ? -_amount : _amount, 0.45f, 0.8f, 0.5f));
-            // LDR cameras keep emission as 2^-x, where "none" is 1
-            view.Material.SetVector(_params2Id, Four(1f, 0.85f, view.Hdr ? 0f : 1f, 0.0002f));
+            var m = view.Material;
+            if (_drifts)
+            {
+                m.DisableKeyword("WINTER_SNOW");
+            }
+            else
+            {
+                m.EnableKeyword("WINTER_SNOW");
+            }
+
+            m.SetFloat("_SurfaceSnowIntensity", (_drifts ? 0.74f : 1f) * _amount);
+            m.SetFloat("_Opaqueness", _drifts ? 3.6f : 1f);
+            m.SetVector("_SpringSnowFactor", Four(0.3f, 0.3f, 0.1f, 0f));
+            m.SetFloat("_SurfaceSnowBias", 0.004f);
+            m.SetFloat("_SurfaceWetFactor", 1000f);
+            m.SetFloat("_WetAngleMin", 0.48f);
+            m.SetFloat("_WetAngleMax", 0.6f);
+            m.SetFloat("_SnowTransition", 0.02f);
+            m.SetFloat("_Glossness", 0.001f);
+            m.SetFloat("_StormEnabled", 0f);
+            m.SetVector("_SnowSpecularFactor", Four(0.7f, 1f, 1.5f, 0f));
+
+            // the pictures repeat every 4 m and the noise every 14 m over the map's box
+            var level = Singleton<LevelSettings>.Instance;
+            var box = level != null ? level.RainBounds : new Bounds(Vector3.zero, Vector3.one * 1000f);
+            Vector3 centre = box.center, size = box.size, min = centre - size, max = centre + size;
+            m.SetVector("_MapBoundsMin", Four(min.x, min.y, min.z, 0f));
+            m.SetVector("_MapBoundsMax", Four(max.x, max.y, max.z, 0f));
+            m.SetFloat("_MapDownscale", (max.x - min.x + max.z - min.z) / 8f);
+            m.SetVector("_TextureTiling", Four(size.x * 2f / 4f, size.z * 2f / 4f, 0f, 0f));
+            m.SetVector("_NoiseTiling", Four(size.x * 2f / 14f, size.z * 2f / 14f, 0f, 0f));
+            for (var i = 0; i < Pictures.Count; i++)
+            {
+                m.SetTexture(PictureSlots[i], Pictures[i]);
+            }
         }
+
+        private static readonly string[] PictureNames = { "Snow_03_d", "Snow_03_g", "Snow_03_n", "Noise_01_02_03" };
+        private static readonly string[] PictureSlots = { "_AlbedoTex", "_SpecularMap", "_BumpMap", "_NoiseMap" };
+
+        private static unsafe void LoadPictures(string path)
+        {
+            var pack = WinterPack.Read(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var data = new byte[pack.MaxLength];
+            Pictures.Clear();
+            foreach (var name in PictureNames)
+            {
+                if (!pack.Textures.TryGetValue(name.ToLowerInvariant(), out var entry))
+                {
+                    throw new InvalidDataException($"{Path.GetFileName(path)} has no {name}");
+                }
+
+                WinterPack.ReadData(stream, entry, data);
+                var picture = new Texture2D(entry.Width, entry.Height, (TextureFormat)entry.Format, entry.Mips > 1, entry.Linear)
+                {
+                    name = name,
+                    hideFlags = HideFlags.HideAndDontSave,
+                    wrapMode = TextureWrapMode.Repeat,
+                    filterMode = FilterMode.Bilinear,
+                    anisoLevel = entry.Mips > 1 ? 5 : 1,
+                };
+                Pictures.Add(picture);
+                fixed (byte* raw = data)
+                {
+                    picture.LoadRawTextureData((IntPtr)raw, entry.Length);
+                }
+
+                picture.Apply(false, true);
+            }
+        }
+
+        // SnowWetRenderer.CreateQuad: the shader works out each pixel's place in the world from this square just ahead of the camera
+        private static Mesh ScreenMesh()
+        {
+            var corners = new Il2CppStructArray<Vector3>(4);
+            corners[0] = Three(-1f, -1f);
+            corners[1] = Three(-1f, 1f);
+            corners[2] = Three(1f, 1f);
+            corners[3] = Three(1f, -1f);
+            var order = new Il2CppStructArray<int>(6);
+            order[0] = 0;
+            order[1] = 2;
+            order[2] = 1;
+            order[3] = 0;
+            order[4] = 3;
+            order[5] = 2;
+            return new Mesh
+            {
+                name = "SeasonsRestored snow",
+                hideFlags = HideFlags.HideAndDontSave,
+                vertices = corners,
+                triangles = order,
+                bounds = new Bounds(Vector3.zero, Vector3.one * 2.1474836E+09f),
+            };
+        }
+
+        private static Vector3 Three(float x, float y) => new Vector3(x, y, -0.1f);
 
         private static void Record(View view)
         {
@@ -329,18 +496,28 @@ namespace SeasonsRestored.Client
             RenderTargetIdentifier normals = _normalsId;
             buffer.GetTemporaryRT(_normalsId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.ARGB2101010, RenderTextureReadWrite.Linear);
             buffer.SetRenderTarget(normals);
-            buffer.DrawProcedural(Matrix4x4.identity, view.Material, CopyNormals, MeshTopology.Triangles, 3);
+            buffer.DrawProcedural(Matrix4x4.identity, view.Copy, 0, MeshTopology.Triangles, 3);
             view.Waters = MaskWater(buffer, camera);
 
-            // the same targets the game's own snow would have taken; its wetting writes the first two here too
-            var targets = new Il2CppStructArray<RenderTargetIdentifier>(4);
+            // the fifth target is where the shader writes what the rain's wetting should leave dry
+            buffer.GetTemporaryRT(_wetOffId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.R8, RenderTextureReadWrite.Linear);
+            RenderTargetIdentifier dry = _wetOffId;
+            buffer.SetRenderTarget(dry);
+            buffer.ClearRenderTarget(false, true, Color.black);
+            var targets = new Il2CppStructArray<RenderTargetIdentifier>(5);
             targets[0] = BuiltinRenderTextureType.GBuffer0;
             targets[1] = BuiltinRenderTextureType.GBuffer1;
             targets[2] = BuiltinRenderTextureType.GBuffer2;
             targets[3] = view.Hdr ? camera : BuiltinRenderTextureType.GBuffer3;
+            targets[4] = dry;
             buffer.SetRenderTarget(targets, camera);
-            buffer.DrawProcedural(Matrix4x4.identity, view.Material, Cover, MeshTopology.Triangles, 3);
+            buffer.DrawMesh(_screen, Matrix4x4.identity, view.Material, 0, 0);
             buffer.ReleaseTemporaryRT(_normalsId);
+            if (!_keepDry)
+            {
+                buffer.ReleaseTemporaryRT(_wetOffId); // else the rain's wetting, drawn next, does it
+            }
+
             if (view.Waters > 0)
             {
                 buffer.ReleaseTemporaryRT(_waterId);
@@ -350,6 +527,8 @@ namespace SeasonsRestored.Client
         // The game's own winters keep snow off the water, which never freezes, right up to where its surface ends (seen in
         // SPT 4.1). Its water mask shader is still there: drawn with it, the map's water comes out red in a target of our
         // own, and the snow leaves those pixels alone. Returns how many waters there are.
+        // Swamps are no water to the game but a solid surface. Their shader marks itself in 4.1's mask, but for its storm:
+        // no snow on them either.
         private static int MaskWater(CommandBuffer buffer, RenderTargetIdentifier camera)
         {
             var drawn = 0;
@@ -366,6 +545,17 @@ namespace SeasonsRestored.Client
                 }
             }
 
+            void Begin()
+            {
+                if (drawn++ == 0)
+                {
+                    buffer.GetTemporaryRT(_waterId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.R8, RenderTextureReadWrite.Linear);
+                    RenderTargetIdentifier mask = _waterId;
+                    buffer.SetRenderTarget(mask, camera);
+                    buffer.ClearRenderTarget(false, true, Color.clear);
+                }
+            }
+
             if (_waterMask != null)
             {
                 foreach (var water in UnityEngine.Object.FindObjectsOfType<WaterObject>())
@@ -376,18 +566,21 @@ namespace SeasonsRestored.Client
                         continue;
                     }
 
-                    if (drawn++ == 0)
-                    {
-                        buffer.GetTemporaryRT(_waterId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.R8, RenderTextureReadWrite.Linear);
-                        RenderTargetIdentifier mask = _waterId;
-                        buffer.SetRenderTarget(mask, camera);
-                        buffer.ClearRenderTarget(false, true, Color.clear);
-                    }
-
+                    Begin();
                     var mesh = water.Mesh;
                     for (var part = mesh != null ? mesh.subMeshCount - 1 : 0; part >= 0; part--)
                     {
                         buffer.DrawRenderer(renderer, _waterMask, part, 0);
+                    }
+                }
+
+                FindSwamps();
+                foreach (var (swamp, part) in Swamps)
+                {
+                    if (swamp != null)
+                    {
+                        Begin();
+                        buffer.DrawRenderer(swamp, _waterMask, part, 0);
                     }
                 }
             }
@@ -398,6 +591,45 @@ namespace SeasonsRestored.Client
             }
 
             return drawn;
+        }
+
+        private const string SwampShader = "Custom/Swamp Shader";
+        private static readonly List<(Renderer Renderer, int Part)> Swamps = new List<(Renderer, int)>();
+        private static bool _swampsSought;
+
+        // once a raid, and only on a map that has a swamp's material: going through all of a map's objects takes a moment
+        private static void FindSwamps()
+        {
+            if (_swampsSought)
+            {
+                return;
+            }
+
+            _swampsSought = true;
+            var materials = new HashSet<IntPtr>();
+            foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (material != null && material.shader != null && material.shader.name == SwampShader)
+                {
+                    materials.Add(material.Pointer);
+                }
+            }
+
+            if (materials.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var renderer in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
+            {
+                var first = renderer.sharedMaterial; // the swamps have only the one
+                if (first != null && materials.Contains(first.Pointer))
+                {
+                    Swamps.Add((renderer, 0));
+                }
+            }
+
+            Plugin.Log.LogInfo($"Snow cover: {Swamps.Count} swamp surface(s) left out.");
         }
 
         private static void Drop(View view, bool alive)
@@ -412,9 +644,12 @@ namespace SeasonsRestored.Client
             finally
             {
                 view.Buffer.Release();
-                if (view.Material != null)
+                foreach (var material in new[] { view.Material, view.Copy })
                 {
-                    UnityEngine.Object.Destroy(view.Material);
+                    if (material != null)
+                    {
+                        UnityEngine.Object.Destroy(material);
+                    }
                 }
             }
         }

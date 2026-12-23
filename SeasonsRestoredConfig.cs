@@ -96,7 +96,7 @@ public class SnowSettings
 {
     // true, false or "auto" (on in WINTER only)
     public JsonElement Enabled { get; set; } = JsonDocument.Parse("\"auto\"").RootElement.Clone();
-    public double Amount { get; set; } = 0.6;
+    public double Amount { get; set; } = 1;
 
     [JsonIgnore]
     public bool? EnabledValue => Enabled.ValueKind switch

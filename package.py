@@ -11,7 +11,8 @@ Only the files named in main() go in, never a PDB. The five season texture packs
 without them there is no zip, so what ships is what was tested. Before the zip is kept, every file in it is searched for local paths, email addresses and the words in "SeasonsRestored Files/privacy-words.txt"
 (one per line, not case-sensitive; the folder is never committed). A hit, or no such list, and there is no zip.
 """
-import argparse, os, re, subprocess, sys, tempfile, zipfile
+import argparse, io, os, re, struct, subprocess, sys, tempfile, zipfile
+from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORDS = os.path.join(HERE, "SeasonsRestored Files", "privacy-words.txt")
@@ -31,6 +32,22 @@ PATTERNS = [
 
 def fail(message):
     sys.exit("NOT PACKAGED: " + message)
+
+
+def snow_pictures():
+    """The pictures the client asks of snowcover.swpack; without one of them there is no snow cover at all."""
+    names = re.search(rb"PictureNames = \{([^}]*)\}", read("Client", "SnowCover.cs")).group(1)
+    return {n.decode() for n in re.findall(rb'"([^"]+)"', names)}
+
+
+def pack_names(path):
+    with open(path, "rb") as f:
+        count = struct.unpack("<4sIII", f.read(16))[2]
+        names = set()
+        for _ in range(count):
+            names.add(f.read(struct.unpack("<BBBBH", f.read(6))[4]).decode("utf-8"))
+            f.seek(struct.unpack("<iiIIII", f.read(24))[5], 1)
+    return names
 
 
 def read(*parts):
@@ -83,6 +100,36 @@ def scan(name, data, secret):
     return sorted(set(hits))
 
 
+def packed(job):
+    """One file, checked and compressed into a zip of its own: the big ones take a minute each."""
+    name, path, secret = job
+    with open(path, "rb") as f:
+        data = f.read()
+    part = io.BytesIO()
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.writestr(name, data)
+    return name, len(data), scan(name, data, secret), part.getvalue()
+
+
+def join(parts, target):
+    """The one-file zips as one zip, without compressing again."""
+    directory, at = b"", 0
+    with open(target, "wb") as out:
+        for part in parts:
+            with zipfile.ZipFile(io.BytesIO(part)) as z:
+                start = z.start_dir
+            end = part.rindex(b"PK\5\6")
+            entry = bytearray(part[start:end])
+            struct.pack_into("<I", entry, 42, at)
+            out.write(part[:start])
+            directory += entry
+            at += start
+        out.write(directory + struct.pack("<4s4H2IH", b"PK\5\6", 0, 0, len(parts), len(parts), len(directory), at, 0))
+    with zipfile.ZipFile(target) as z:
+        if z.testzip() or len(z.namelist()) != len(parts):
+            fail("the zip doesn't read back")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build SeasonsRestored's release zip.")
     ap.add_argument("--out", default=os.path.join(HERE, "dist"))
@@ -109,28 +156,28 @@ def main():
             CLIENT + "packs/snowcover.bundle": os.path.join(HERE, "ShaderSource", "snowcover.bundle"),
             CLIENT + "LICENSE": os.path.join(HERE, "LICENSE"),
         }
-        for season in ("winter", "summer", "spring", "spring_early", "autumn_late"):
+        for season in ("winter", "summer", "spring", "spring_early", "autumn_late", "snowcover"):
             files[CLIENT + f"packs/{season}.swpack"] = os.path.join(HERE, "packs", f"{season}.swpack")
-        contents, hits = {}, []
         for name, path in files.items():
             if not os.path.isfile(path):
                 fail(f"{os.path.basename(path)} is missing")
             if name.lower().endswith(".pdb"):
                 fail(f"{name} mustn't ship")
-            with open(path, "rb") as f:
-                contents[name] = f.read()
-            hits += scan(name, contents[name], secret)
+        missing = snow_pictures() - pack_names(files[CLIENT + "packs/snowcover.swpack"])
+        if missing:
+            fail(f"snowcover.swpack has no {', '.join(sorted(missing))}: there would be no snow cover")
+        with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            done = list(pool.map(packed, [(name, path, secret) for name, path in files.items()]))
+        hits = [hit for d in done for hit in d[2]]
         if hits:
             fail("private details in the files:\n  " + "\n  ".join(hits))
 
     os.makedirs(a.out, exist_ok=True)
     target = os.path.join(a.out, f"SeasonsRestored-{number}-SPT5.0.zip")
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for name, data in contents.items():
-            z.writestr(name, data)
+    join([d[3] for d in done], target)
     print(f"{os.path.basename(target)}: {os.path.getsize(target):,} bytes, no private details found")
-    for name, data in contents.items():
-        print(f"  {len(data):>9,}  {name}")
+    for name, size, _, _ in done:
+        print(f"  {size:>11,}  {name}")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ Seasons Restored the season goes by the date, as on live, or you pick one.
 The sounds, the snowfall and the winter objects on the maps are BSG's own: the game still has them and never turns them
 on. Most of the season looks are still in your game files too; the rest comes with the mod (see Season textures).
 
-**Maps with seasons**: Customs, Woods, Shoreline, Interchange, Lighthouse, Reserve, Streets, Ground Zero and Factory.
+**Maps with seasons**: Customs, Woods, Shoreline, Interchange, Lighthouse, Reserve, Streets, Ground Zero (and the tutorial there) and Factory.
 Factory only changes in winter: snow in the yard and under the holes in the roof, and snow falling there all raid. Every
 other map stays as it is: Icebreaker (always winter), the Labs, Labyrinth, Terminal, and maps added by mods.
 
@@ -46,22 +46,24 @@ By the date, the seasons are: winter 14 December to 9 January, early spring to 2
 
 ## Good to know
 
-- **Water doesn't freeze.** BSG's winters leave it open, with no snow on it, so this does too.
 - Wading slows you down and deep water stops you. That is the game's own, in every season.
 
 ## Season textures
 
-Most of every season's tree, bush and grass textures are still in the game's files, and the plugin uses those. What this
-game version no longer has comes with the mod, in `BepInEx/plugins/SeasonsRestored/packs/`, one file a season:
+BSG finished the seasons for this game version but never switched them on: a list in the game's files says which picture,
+colour and tint each tree, plant, rock and painted ground has in each season, and all of those pictures are there too. The
+plugin puts that list on, as it is. What isn't on it stays as it is.
 
-- the ground of winter, spring, early spring and late autumn: BSG's own, from versions of the game that have it;
-- winter's trees, bushes and swamp, and summer's slopes and swamp: BSG's own, from SPT 4.1's game version;
-- distant trees: this game version draws them in a new way and only has autumn's, so they are those, recoloured to match
-  BSG's leaves in that season;
-- winter's slopes, dry grass and the tops of rocks: recoloured too, as BSG never made a picture for them.
+What this game version no longer has comes with the mod, in `BepInEx/plugins/SeasonsRestored/packs/`, one file a season.
+All of it is BSG's own, nothing is painted or recoloured:
 
-If a file is missing, the plugin makes a stand-in from your own game files at the next start (`winter.made.swpack` and so
-on). It is close, but the ground isn't BSG's.
+- the ground of winter, spring, early spring and late autumn, from versions of the game that have it;
+- three kinds of earth slope and the swamps, from SPT 4.1's game version;
+- distant trees and bushes: this game version draws them in a new way and only has autumn's. These are SPT 4.1's pictures
+  of the same plants in each season, only fitted to the new way. BSG has one green picture of two hedges for the whole year,
+  so those are green far away in winter too.
+
+If a file is missing, that part of the season stays autumn.
 
 The textures belong to Battlestate Games. The licence of this mod covers its code, not them.
 
@@ -126,7 +128,7 @@ AUTUMN 28/10–13/12.
 | Option | Default | What it does |
 |---|---|---|
 | `snow.enabled` | `"auto"` | Client plugin: snow on (`true`), off (`false`), or `"auto"`: on in WINTER, and in patches in SPRING_EARLY. |
-| `snow.amount` | `0.6` | Client plugin: how much snow lies on the ground and objects (0 none, 0.3 patches, 0.6 covered with thin spots, 1 all of it). |
+| `snow.amount` | `1` | Client plugin: how much snow lies on roofs, cars, rocks and roads. 1: as much as the game's own winter has. Lower: thinner. 0: none. |
 | `summerTextures` | `true` | Client plugin: the season's look (ground, grass, bushes, trees) in SUMMER and SPRING. `false`: the game's autumn look. |
 | `debug` | `false` | Server: log a summary of each raid forecast (presets, fog, rain, temperatures). Also passed to the client plugin. |
 
@@ -175,5 +177,5 @@ AUTUMN_LATE 4, SPRING_EARLY 5, STORM 6), snow, fog and rain.
 
 Put your SPT 5.0 folder's path in `spt-path.txt`, then run `python package.py`. It builds both parts and writes the
 release zip to `dist/`. It needs a list of words that mustn't be in the zip (your name, your email) in
-`SeasonsRestored Files/privacy-words.txt`; git ignores that folder. The snow shader is prebuilt in
-`ShaderSource/snowcover.bundle`; `ShaderSource/build_bundle.py` rebuilds it.
+`SeasonsRestored Files/privacy-words.txt`; git ignores that folder. The small shader that
+feeds the game's snow is prebuilt in `ShaderSource/snowcover.bundle`; `ShaderSource/build_bundle.py` rebuilds it.
