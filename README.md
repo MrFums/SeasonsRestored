@@ -32,7 +32,8 @@ Extract the zip into your SPT folder. With Fika, every player needs it.
 |---|---|
 | `season` | `"auto"`: by the date. `"random"`: a new one every raid. To force one, write it here: `"summer"`, `"autumn"`, `"late autumn"`, `"winter"`, `"early spring"`, `"spring"`. |
 | `randomSeason` | Only for `"random"`: how likely each season is. 0: never. As it ships: summer 40, spring 35, autumn 10, late autumn 5, early spring 5, winter 5. The numbers count against each other, so they needn't add up to 100. |
-| `rain` | How often it rains, or snows in winter. 0: never. 1: normal. 2: a lot more often. Decimals work (0.5). |
+| `rain` | How often it rains. 0: never. 1: normal. 2: a lot more often. Decimals work (0.5). |
+| `snow` | How often it snows in winter, with the same numbers. Not in your file (1.0.1 didn't have it)? Then `rain` counts for both. On Factory it always snows in winter. |
 | `fog` | How thick the fog is. 0: none. 1: normal. 2: twice as thick. Decimals work (0.5). |
 
 In game (F12), for your own screen only: seasons on or off, snow on everything or only on the ground, and how strong fog,

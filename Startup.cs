@@ -191,8 +191,10 @@ public class SeasonsRestoredLoad(
 
                     break;
                 case "rain" when Number(value) is { } rain:
-                    config.Rain.ChanceMultiplier *= rain;
-                    config.Rain.Enabled &= rain > 0;
+                    config.RainOften = rain;
+                    break;
+                case "snow" when Number(value) is { } snow:
+                    config.SnowOften = snow;
                     break;
                 case "fog" when Number(value) is { } fog:
                     config.Fog.Multiplier *= fog;
@@ -202,11 +204,11 @@ public class SeasonsRestoredLoad(
                     config.Season.Random = value.EnumerateObject().Where(chance => Number(chance.Value) != null)
                         .GroupBy(chance => chance.Name).ToDictionary(chance => chance.Key, chance => Number(chance.Last().Value)!.Value);
                     break;
-                case "season" or "randomseason" or "rain" or "fog":
+                case "season" or "randomseason" or "rain" or "snow" or "fog":
                     logger.Warning($"[SeasonsRestored] config.jsonc: \"{option.Name}\" can't be {value.GetRawText()}; using the default.");
                     break;
                 default:
-                    logger.Warning($"[SeasonsRestored] config.jsonc: there is no setting \"{option.Name}\" (ignored). Settings other than season, randomSeason, rain and fog go in advanced.jsonc.");
+                    logger.Warning($"[SeasonsRestored] config.jsonc: there is no setting \"{option.Name}\" (ignored). Settings other than season, randomSeason, rain, snow and fog go in advanced.jsonc.");
                     break;
             }
         }
@@ -282,7 +284,8 @@ public class SeasonsRestoredLoad(
             var s = seasons.GetValueOrDefault(name) ?? defaults.GetValueOrDefault(name) ?? new SeasonSettings();
             var sRain = s.Rain ?? new SeasonRain();
             var sFog = s.Fog ?? new FogSettings();
-            var rainOn = rain.Enabled && sRain.Enabled;
+            var often = Math.Max(0, RouteData.SnowEnabled(config, season) ? config.SnowOften ?? config.RainOften : config.RainOften);
+            var rainOn = rain.Enabled && sRain.Enabled && often > 0;
 
             Dictionary<WeatherPreset, double>? weights = null;
             if (s.PresetWeights is { Count: > 0 } configured)
@@ -311,7 +314,7 @@ public class SeasonsRestoredLoad(
             {
                 Season = season,
                 Weights = weights,
-                RainChance = rainOn ? Math.Max(0, rain.ChanceMultiplier) * Math.Max(0, sRain.ChanceMultiplier) : 0,
+                RainChance = rainOn ? often * Math.Max(0, rain.ChanceMultiplier) * Math.Max(0, sRain.ChanceMultiplier) : 0,
                 RainEnabled = rainOn,
                 RainIntensityMultiplier = Math.Max(0, rain.IntensityMultiplier * sRain.IntensityMultiplier),
                 RainMax = Math.Clamp(Math.Min(rain.MaxIntensity, sRain.MaxIntensity), 0, 1),
@@ -466,11 +469,12 @@ public class SeasonsRestoredLoad(
             _ => "auto",
         };
 
+        var falls = RouteData.SnowEnabled(config, season) ? "snow" : "rain";
         FormattableString[] changes =
         [
             .. s.Weights != null ? new FormattableString[] { $"weather chances {string.Join(" / ", s.Weights.Select(w => $"{w.Key} {w.Value.ToString("0.##", CultureInfo.InvariantCulture)}"))}" } : [],
-            .. s.RainEnabled && s.RainChance != 1 ? new FormattableString[] { $"rain chance x{s.RainChance:0.##}" } : [],
-            .. !s.RainEnabled ? new FormattableString[] { $"no rain" } : s.ChangesRain ? [$"rain x{s.RainIntensityMultiplier:0.##} max {s.RainMax:0.##}"] : [],
+            .. s.RainEnabled && s.RainChance != 1 ? new FormattableString[] { $"{falls} chance x{s.RainChance:0.##}" } : [],
+            .. !s.RainEnabled ? new FormattableString[] { $"no {falls}" } : s.ChangesRain ? [$"{falls} x{s.RainIntensityMultiplier:0.##} max {s.RainMax:0.##}"] : [],
             .. s.FogClear ? new FormattableString[] { $"no fog" } : s.ChangesFog ? [$"fog x{s.FogMultiplier:0.##} max {s.FogMax:0.####}"] : [],
             .. s.Clouds is { } clouds ? new FormattableString[] { $"clouds {clouds.Min:0.##}..{clouds.Max:0.##}" } : [],
             .. s.WindSpeed is { } wind ? new FormattableString[] { $"wind {wind.Min:0.##}..{wind.Max:0.##}" } : [],

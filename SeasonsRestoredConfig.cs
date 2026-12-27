@@ -6,7 +6,7 @@ using SPTarkov.Server.Core.Models.Spt.Config;
 namespace SeasonsRestored;
 
 // config/advanced.jsonc: every option there is, described in the README's "Advanced settings". Most people only need
-// config/config.jsonc, whose three settings are laid on top of these.
+// config/config.jsonc, whose settings are laid on top of these.
 // As it ships, nothing here changes SPT's own weather: an option that is null (or left out) keeps SPT's value.
 public class SeasonsRestoredConfig
 {
@@ -16,6 +16,13 @@ public class SeasonsRestoredConfig
     public SnowSettings Snow { get; set; } = new();
     public bool SummerTextures { get; set; } = true;
     public bool Debug { get; set; }
+
+    // config.jsonc's "rain" and "snow": how often it does. A config.jsonc from before 1.0.3 has no "snow", and its "rain" counts for both.
+    [JsonIgnore]
+    public double RainOften { get; set; } = 1;
+    [JsonIgnore]
+    public double? SnowOften { get; set; }
+
     public Dictionary<string, SeasonSettings> Seasons { get; set; } = DefaultSeasons();
 
     public static Dictionary<string, SeasonSettings> DefaultSeasons() =>

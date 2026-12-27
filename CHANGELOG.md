@@ -5,6 +5,7 @@
 - Fixed winter being switched on in the traders' rooms with Fika installed
 - Fixed snow inside on Ground Zero, on the stairs by Kyshperski and along that side of the building
 - Rain and snowfall are separate sliders in F12 now, and snowfall goes up to 5
+- Rain and snow are separate in config.jsonc too, for how often it rains or snows
 
 ## 1.0.1
 
