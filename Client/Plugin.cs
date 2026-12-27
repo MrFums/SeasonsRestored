@@ -18,7 +18,7 @@ namespace SeasonsRestored.Client
     {
         public const string Guid = "com.fums.seasonsrestored";
         public const string Name = "Fums-SeasonsRestored";
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.3";
         private const string FikaHeadless = "com.fika.headless";
 
         // where the texture packs and the snow shader are: packs/ next to this DLL
@@ -30,6 +30,7 @@ namespace SeasonsRestored.Client
         internal static ConfigEntry<bool> SnowOnObjects;
         internal static ConfigEntry<float> FogStrength;
         internal static ConfigEntry<float> RainStrength;
+        internal static ConfigEntry<float> SnowfallStrength;
         internal static ConfigEntry<bool> Verbose;
 
         public override void Load()
@@ -42,8 +43,11 @@ namespace SeasonsRestored.Client
                 "In winter, snow on roads, roofs, cars and other objects, not only on the ground.");
             FogStrength = Config.Bind("Seasons Restored", "Fog", 1f,
                 new ConfigDescription("0: no fog. 1: normal. 2: twice as thick.", new AcceptableValueRange<float>(0f, 2f)));
-            RainStrength = Config.Bind("Seasons Restored", "Rain and snowfall", 1f,
-                new ConfigDescription("How hard it looks. 0: none to see. 1: normal. 2: twice as hard.", new AcceptableValueRange<float>(0f, 2f)));
+            RainStrength = Config.Bind("Seasons Restored", "Rain", 1f,
+                new ConfigDescription("How hard the rain looks. 0: none to see. 1: normal. 2: twice as hard.", new AcceptableValueRange<float>(0f, 2f)));
+            SnowfallStrength = Config.Bind("Seasons Restored", "Snowfall", 1f,
+                new ConfigDescription("How hard the snow falls. 0: none to see. 1: normal. 5: even light snow comes down as hard as the game can draw it.", new AcceptableValueRange<float>(0f, 5f)));
+            SplitRainAndSnowfall();
             Verbose = Config.Bind("Seasons Restored", "Log weather", false,
                 new ConfigDescription("For finding faults: log the weather every few seconds in a raid.", null, new ConfigurationManagerAttributes { IsAdvanced = true }));
 
@@ -64,6 +68,21 @@ namespace SeasonsRestored.Client
             Looks.Load();
             AddComponent<Ticker>();
             Log.LogInfo($"{Name} {Version} loaded.");
+        }
+
+        // 1.0.1 had one setting for both: whoever changed it keeps their value for each, and the old one goes from the file
+        private void SplitRainAndSnowfall()
+        {
+            var both = Config.Bind("Seasons Restored", "Rain and snowfall", 1f);
+            var value = both.Value;
+            Config.Remove(both.Definition);
+            if (value != 1f)
+            {
+                RainStrength.Value = value;
+                SnowfallStrength.Value = value;
+            }
+
+            Config.Save();
         }
 
         // the plugin's frames: the raid's winter put on as it starts

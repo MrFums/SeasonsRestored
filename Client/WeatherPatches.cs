@@ -91,7 +91,7 @@ namespace SeasonsRestored.Client
             {
                 // as hard as it would have rained; Factory's own winter always has the same snow falling (seen in SPT 4.1)
                 var fall = Raid.OnFactory ? FactorySnowfall : rain * Raid.RainVisual;
-                Snowfall = Mathf.Clamp01(fall * Plugin.RainStrength.Value);
+                Snowfall = Mathf.Clamp01(fall * Plugin.SnowfallStrength.Value);
                 rain = 0f;
                 return;
             }

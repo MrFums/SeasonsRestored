@@ -51,6 +51,7 @@ namespace SeasonsRestored.Client
                     }
                 }
 
+                WinterRoofs.Mend();
                 Raid.GameSaysSeason((int)season);
             }
             catch (Exception e)

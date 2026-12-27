@@ -36,7 +36,7 @@ Extract the zip into your SPT folder. With Fika, every player needs it.
 | `fog` | How thick the fog is. 0: none. 1: normal. 2: twice as thick. Decimals work (0.5). |
 
 In game (F12), for your own screen only: seasons on or off, snow on everything or only on the ground, and how strong fog,
-rain and snowfall look.
+rain and snowfall look, each on its own slider.
 
 With `"random"` the next raid's season is drawn when a raid ends. Going on to another map by a transit keeps the season.
 With Fika everyone in a raid has the season it began with.

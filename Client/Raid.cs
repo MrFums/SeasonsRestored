@@ -36,12 +36,10 @@ namespace SeasonsRestored.Client
                 _world = pointer;
                 if (pointer != IntPtr.Zero)
                 {
-                    if (world.TryCast<HideoutGameWorld>() != null)
+                    if (MenuWorld.Is(world))
                     {
-                        // the hideout has a GameWorld too, but no season; a raid that was called off may have left its own
-                        OnSeasonalMap = SnowOn = SnowLies = false;
-                        Looks.Wanted = Look.Game;
-                        _settings = null;
+                        // the hideout or a trader's room: no season; a raid that was called off may have left its own
+                        NoSeason();
                     }
                     else
                     {
@@ -58,6 +56,13 @@ namespace SeasonsRestored.Client
 
             if (!_started)
             {
+                // the game may only have noted whose world it is after making it
+                if (MenuWorld.Is(world))
+                {
+                    Reset();
+                    return;
+                }
+
                 // The season goes on while the deploy screen still covers the map: it takes a few tenths of a second,
                 // which nobody should feel. The map is all there once the player is.
                 var game = Singleton<AbstractGame>.Instance;
@@ -87,6 +92,13 @@ namespace SeasonsRestored.Client
                 _nextLog = Time.unscaledTime + 5f;
                 Plugin.Log.LogInfo($"Weather: fog {WeatherPatches.LastFog:0.####} (x{Plugin.FogStrength.Value:0.##}), rain {WeatherPatches.LastRain:0.###}, clouds {WeatherPatches.LastCloudiness:0.##}, snow {(SnowOn ? WeatherPatches.Snowfall.ToString("0.##") : "off")}, drawn rain {PrecipitationController.Intensity:0.##} snow {PrecipitationController.SnowIntensity:0.##}, frame {Time.smoothDeltaTime * 1000f:0.0} ms");
             }
+        }
+
+        private static void NoSeason()
+        {
+            OnSeasonalMap = SnowOn = SnowLies = false;
+            Looks.Wanted = Look.Game;
+            _settings = null;
         }
 
         private static bool _dressed;
@@ -239,10 +251,8 @@ namespace SeasonsRestored.Client
             SnowCover.EndRaid();
             SnowfallOff();
             SummerTerrain.Forget();
-            _settings = null;
+            NoSeason();
             _inRaid = _started = _dressed = false;
-            OnSeasonalMap = SnowOn = SnowLies = false;
-            Looks.Wanted = Look.Game;
             _gameSeason = -1;
             WeatherPatches.Precipitation = null;
             WeatherPatches.Snowfall = 0f;

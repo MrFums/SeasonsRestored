@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- Fixed winter being switched on in the traders' rooms with Fika installed
+- Fixed snow inside on Ground Zero, on the stairs by Kyshperski and along that side of the building
+- Rain and snowfall are separate sliders in F12 now, and snowfall goes up to 5
+
 ## 1.0.1
 
 - Factory has winter now
